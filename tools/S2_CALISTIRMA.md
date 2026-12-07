@@ -9,7 +9,8 @@ seçilir.
 ## Algoritma (her kare, bu sırayla)
 
 1. **Hareket:** S1 ile aynı (`pos += vel·dt`; duvarda hızın işareti döner,
-   pozisyon sınıra kıstırılır).
+   pozisyon sınıra kıstırılır). Tek fark: S2'de `dt` **sabit 1/60 s**'dir
+   (aşağıdaki "Zaman adımı" bölümü).
 2. **Broad-phase:** Uniform grid, hücre = 2r. Her kare sıfırdan counting sort
    ile kurulur: hücre başına sayım → prefix sum → indeks/referans dizisi.
    Dinamik liste ya da sözlük yoktur.
@@ -32,9 +33,28 @@ seçilir.
 | r | 3,375 (S1 parity entity'si 6,75) |
 | Hücre | 6,75 (= 2r; 187 × 104 hücre) |
 | Hız | 300 birim/s |
+| Simülasyon adımı (dt) | 1/60 s, sabit; doğrulama **ve** ölçüm modunda |
 
 Unity'de S2 kamerası bu alanı gösterir (orthographic size 360, merkez
 640,360); ekranda S1 parity ile aynı boyuttur.
+
+**Zaman adımı:** S2'de simülasyon her modda kare başına sabit dt = 1/60 s
+ilerler; gerçek kare süresi simülasyonu etkilemez. Böylece dört yapılandırma
+k'ıncı karede aynı simülasyon durumunu (aynı pozisyonlar, aynı çiftler) işler;
+kare başına iş yükü aynıdır ve ölçülen tek şey bu işin ne kadar sürdüğüdür.
+Kare süresi ölçümü S1 ile aynıdır: 3 s warmup + 10 s ölçüm, **gerçek zamanla**.
+S1 değişmedi: S1'de dt hâlâ gerçek kare süresidir.
+
+| Yapılandırma | Sabit dt nasıl uygulanır | Kare süresi (gerçek zaman) |
+|---|---|---|
+| Unity OOP | `S2OopEntity.Update`, `Time.deltaTime` yerine `S2Params.FixedDt` | `Time.unscaledDeltaTime` |
+| Unity DOTS | `S2FixedTimeSystem`: SimulationSystemGroup başında `World.PushTime(dt = 1/60)`, sonunda `S2RestoreTimeSystem` ile `PopTime`. S1 `MovementSystem` değişmeden `SystemAPI.Time.DeltaTime` okur. Yalnızca S2'de oluşturulur. | `Time.unscaledDeltaTime` |
+| Godot OOP | `EntityS2.fixed_dt = 1/60` (her modda) | `_process(delta)` |
+| Godot DOD | `MovementWorld.update(FIXED_DT, …)` | `_process(delta)` |
+
+Önceki sürümdeki `Time.captureDeltaTime` kaldırıldı. Unity'de bu ayar
+`unscaledDeltaTime`'ı da değiştirdiği için ölçümde kullanılamazdı. Doğrulama
+artık ölçümle aynı kod yolundan geçer.
 
 **Başlangıç durumu:** Dört dilde aynı yazılmış ortak RNG kullanılır (seed
 murmur3 fmix32 ile karıştırılır, sonra xorshift32). Seed = 1000 + run_index.
@@ -63,6 +83,16 @@ sonucu O(N²) brute force ile 300/300 karede aynıdır.
 | Godot OOP | 300/300 birebir | 300/300 birebir | Gerçek Godot 4.6.2 (headless) |
 | Unity OOP | 300/300 birebir | 300/300 birebir | Çekirdek kod mono ile (Unity olmadan) |
 | Unity DOTS | 300/300 birebir | 300/300 birebir | `S2Collision` çekirdeği mono ile (Burst olmadan) |
+
+Sabit dt değişikliğinden sonra ayrıca:
+- **Godot DOD ve OOP, ölçüm modunda** (N=1000, gerçek Godot, headless):
+  - ilk 300 karede kesişen çift sayısı referansla 300/300 birebir;
+  - gerçek kare süresi buna rağmen değişken (OOP'ta 6,7–20 ms);
+  - `collision_pairs_mean` DOD'da 45,26, OOP'ta 45,28.
+- **Unity OOP:** mono testi `Time.deltaTime` bilerek yanlış (37 ms) iken de
+  300/300 birebir.
+- **Unity DOTS:** `S2FixedTimeSystem` burada derlenemedi; Unity'de derlenip
+  doğrulama koşusuyla kontrol edilecek.
 
 Unity build'inde Burst/IL2CPP float farkları küçük sapmalar üretebilir.
 Gerçek sonuç için aşağıdaki doğrulama koşusunu çalıştır.
@@ -124,18 +154,27 @@ powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2
 ```
 
 Çıktı `results\benchmarks\s2\` altına gider. 200 koşu, tahmini
-**1,5–2 saat**. Her koşu 13 s simülasyon süresidir; Godot OOP yüksek N'de
+**1,5–2 saat**. Her koşu 13 s gerçek süredir (simülasyon sabit dt ile ilerler); Godot OOP yüksek N'de
 kare başına saniyeler sürebilir, bu yüzden olası uzun açılış/spawn için
 S2'de varsayılan zaman aşımı 600 s'dir. Koşuyu kesme.
 
 ## Notlar ve kısıtlar
 
-- **Kare başına çift sayısı yapılandırmalar arasında farklı olur.** Ölçüm
-  modunda simülasyon, S1'deki gibi gerçek kare süresiyle (değişken dt)
-  ilerler. Kare süresi kısa olan yapılandırma çakışmaları daha erken yakalar
-  ve çiftler daha çabuk ayrılır. Bu yüzden `collision_pairs_mean`
-  yapılandırmalar arasında farklıdır; bu fark algoritmadan değil, dt'den
-  gelir. Algoritmanın aynılığı sabit dt'li doğrulama modunda gösterilir.
+- **`collision_pairs_mean` yapılandırmalar arasında yakın çıkmalı.** dt
+  sabit olduğu için k'ıncı kare dört yapılandırmada aynı durumdur (float
+  farkları dışında). Ortalama yine de birebir aynı olmaz, çünkü ölçüm
+  penceresi gerçek zamanla seçilir: hızlı yapılandırma 3–13 s arasında
+  binlerce kare işler (örneğin kare 2000–8000), yavaş olan birkaç düzine
+  (örneğin kare 30–130). Referansta çift sayısı ilk ~5 karede düşer (spawn'daki
+  üst üste binmeler ayrılır), sonra durağandır. Örneğin N=10000'de kare
+  31–300 ortalaması 5642,5, kare 151–300 ortalaması 5647,3 (%0,1 fark). Bu
+  yüzden yapılandırmalar arasında genelde %1'in altında fark beklenir. Az
+  kare ölçülen yavaş yapılandırmalarda örnekleme gürültüsüyle birkaç %
+  olabilir. Tutarlı ve büyük bir fark (ör. %5+) hata işaretidir.
+- **Simülasyon süresi gerçek süreden farklıdır.** Kare başına 1/60 s
+  ilerlendiği için 13 s'lik ölçümde hızlı yapılandırma dakikalarca, yavaş
+  yapılandırma birkaç saniye simülasyon işler. Ölçülen şey kare başına iş
+  süresidir; bu beklenen bir durumdur.
 - **Yüksek N'de yoğunluk çok yüksek.** N=100.000'de alanın kapsama oranı
   yaklaşık %406'dır: entity'ler üst üste biner (kare başına yüz binlerce
   kesişen çift).
@@ -144,4 +183,6 @@ S2'de varsayılan zaman aşımı 600 s'dir. Koşuyu kesme.
   yapılır.
 - **Godot OOP'ta ölçülen kare sayısı az olabilir.** Yüksek N'de kare başına
   birkaç saniye sürebilir; 10 s ölçüm penceresinde birkaç kare olabilir.
-  Runner süreyi raporlar.
+  Runner süreyi raporlar. Warmup (3 s) bu durumda yalnızca birkaç kare sürer;
+  ilk ~5 karelik geçiş ortalamaya girebilir ve çift sayısını biraz
+  yükseltebilir.

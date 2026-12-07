@@ -18,7 +18,7 @@ public static class S2Params
     public const float D2Max = 45.5625f;    // (2r)^2, ikilik tabanda tam
     public const float Speed = 300f;
     public const float TwoPi = 6.28318530718f;
-    public const float FixedDt = 1f / 60f;  // dogrulama modu
+    public const float FixedDt = 1f / 60f;  // simulasyon adimi (dogrulama ve olcum)
     public const int ValidateBruteforceMaxN = 2000;
 
     public const float CameraOrthoSize = 360f;

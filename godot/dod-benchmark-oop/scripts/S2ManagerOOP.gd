@@ -12,8 +12,10 @@ extends Node2D
 ## Pozisyon/hiz her entity'nin kendi nesnesinde; carpisma testi referans
 ## uzerinden okur/yazar.
 ##
-## Modlar: --validate (sabit dt, kare basina cift sayilari dosyaya) ya da
-## S1 ile ayni olcum (CSV'ye collision_pairs_mean eklenir).
+## Simulasyon her modda sabit dt = 1/60 ile ilerler; kare suresi olcumu
+## gercek zamanla (delta) yapilir.
+## Modlar: --validate (kare basina cift sayilari dosyaya) ya da S1 ile ayni
+## olcum (3 s warmup + 10 s, gercek zaman; CSV'ye collision_pairs_mean eklenir).
 
 @export var entity_counts: Array[int] = [1000, 5000, 10000, 50000, 100000]
 @export var test_duration: float = 10.0
@@ -66,9 +68,11 @@ func _ready() -> void:
 			"S2 sahnesi yalnizca --scenario=S2, --profile=parity ve --n ile calisir.")
 		return
 
+	# Simulasyon her modda sabit dt = 1/60 (kare suresi olcumu gercek delta ile)
+	EntityS2.fixed_dt = S2Params.FIXED_DT
+
 	if args.validate:
 		_validating = true
-		EntityS2.fixed_dt = S2Params.FIXED_DT
 		_spawn()
 		print("[S2 OOP] Dogrulama: N=%d, seed=%d, %d kare, dt=1/60" % [
 			args.n, args.run_seed(), args.frames])

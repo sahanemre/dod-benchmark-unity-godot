@@ -10,11 +10,14 @@ extends Node2D
 ##        testi (j > i), elastik tepki, kesisen cift sayisi
 ## Veri SoA dizilerinde, grid entity INDEKSI tutar.
 ##
+## Simulasyon her modda sabit dt = 1/60 ile ilerler (dort yapilandirma kare
+## kare ayni durumu isler); kare suresi olcumu gercek zamanla (delta) yapilir.
+##
 ## Modlar:
-##   --validate : sabit dt (1/60) ile --frames kare; kare basina cift sayilari
-##                dosyaya yazilir (N <= 2000'de O(N^2) kontrol sutunu ile).
-##   aksi halde : S1 ile ayni olcum (bosta bekleme, 3 s warmup + 10 s olcum);
-##                CSV'ye collision_pairs_mean eklenir.
+##   --validate : --frames kare; kare basina cift sayilari dosyaya yazilir
+##                (N <= 2000'de O(N^2) kontrol sutunu ile).
+##   aksi halde : S1 ile ayni olcum (bosta bekleme, 3 s warmup + 10 s olcum,
+##                gercek zaman); CSV'ye collision_pairs_mean eklenir.
 
 @export var entity_counts: Array[int] = [1000, 5000, 10000, 50000, 100000]
 @export var test_duration: float = 10.0
@@ -109,7 +112,8 @@ func _process(delta: float) -> void:
 	if not _is_testing:
 		return
 
-	var pairs := _step(delta)
+	# Simulasyon sabit dt ile; zamanlayici ve kare suresi gercek delta ile
+	var pairs := _step(S2Params.FIXED_DT)
 	_test_timer += delta
 	_session.after_timer_advance(_test_timer, delta, get_window())
 

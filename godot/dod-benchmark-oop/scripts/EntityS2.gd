@@ -14,7 +14,7 @@ var screen_min: Vector2 = Vector2.ZERO
 var screen_max: Vector2 = Vector2.ZERO
 var _color: Color = Color.WHITE
 
-## Dogrulama modunda sabit dt (> 0 ise delta yerine kullanilir)
+## S2 sabit dt'si (> 0 ise delta yerine kullanilir; S2ManagerOOP her modda 1/60 yapar)
 static var fixed_dt: float = 0.0
 ## Cizim boyutu (mantiksal px) = 2r
 static var draw_size: float = 6.75

@@ -13,6 +13,6 @@ const CELL := 6.75             ## hucre = 2r
 const D2_MAX := 45.5625        ## (2r)^2, ikilik tabanda tam
 const SPEED := 300.0
 const TWO_PI := 6.28318530718
-const FIXED_DT := 1.0 / 60.0   ## dogrulama modu
+const FIXED_DT := 1.0 / 60.0   ## simulasyon adimi (dogrulama ve olcum)
 ## Dogrulama kosusunda O(N^2) kontrolun yapildigi en buyuk N
 const VALIDATE_BRUTEFORCE_MAX_N := 2000

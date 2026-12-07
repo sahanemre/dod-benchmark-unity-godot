@@ -29,9 +29,13 @@ public class S2OopEntity : MonoBehaviour
 
     void Update()
     {
-        // S1 EntityMover ile ayni hareket ve sekme (alanlar uzerinde)
-        Pos.x += Vel.x * Time.deltaTime;
-        Pos.y += Vel.y * Time.deltaTime;
+        // S1 EntityMover ile ayni hareket ve sekme (alanlar uzerinde).
+        // S2: sabit dt (1/60), dogrulama ve olcum modunda; dort yapilandirma
+        // kare kare ayni simulasyon durumunu isler. Kare suresi olcumu gercek
+        // zamanla (S2OopManager, Time.unscaledDeltaTime) yapilir.
+        const float dt = S2Params.FixedDt;
+        Pos.x += Vel.x * dt;
+        Pos.y += Vel.y * dt;
 
         if (Pos.x < screenMin.x || Pos.x > screenMax.x)
         {

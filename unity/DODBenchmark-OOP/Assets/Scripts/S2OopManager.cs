@@ -10,11 +10,14 @@ using UnityEngine;
 ///   2-5. LateUpdate'te (tum Update'lerden SONRA): S2OopGrid ile uniform grid,
 ///        komsu hucre testi, elastik tepki, kesisen cift sayisi.
 ///
+/// Simulasyon her modda sabit dt = 1/60 ile ilerler (S2OopEntity); kare suresi
+/// olcumu gercek zamanla (Time.unscaledDeltaTime).
+///
 /// Modlar:
-///   --validate : sabit dt (Time.captureDeltaTime = 1/60) ile --frames kare;
-///                kare basina cift sayilari dosyaya (N &lt;= 2000'de O(N^2) kontrol).
+///   --validate : --frames kare; kare basina cift sayilari dosyaya
+///                (N &lt;= 2000'de O(N^2) kontrol).
 ///   aksi halde : S1 ile ayni olcum (bosta bekleme, 3 s warmup + 10 s olcum,
-///                parity); CSV'ye collision_pairs_mean eklenir.
+///                gercek zaman, parity); CSV'ye collision_pairs_mean eklenir.
 /// </summary>
 public class S2OopManager : MonoBehaviour
 {
@@ -78,9 +81,7 @@ public class S2OopManager : MonoBehaviour
         {
             validating = true;
             bruteforce = args.N <= S2Params.ValidateBruteforceMaxN;
-            // captureDeltaTime bu karenin deltaTime'ini degistirmez (kare basinda
-            // hesaplandi); spawn bir sonraki karede, ilk adim kesin 1/60 ile olsun.
-            Time.captureDeltaTime = S2Params.FixedDt;
+            // Simulasyon dt'si her modda S2Params.FixedDt (S2OopEntity); spawn ilk Update'te.
             validateSpawnPending = true;
             Debug.Log($"[S2 OOP] Dogrulama: N={args.N}, seed={args.Seed}, {args.Frames} kare, dt=1/60" +
                       (bruteforce ? ", O(N^2) kontrol" : ""));

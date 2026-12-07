@@ -14,7 +14,9 @@ using UnityEngine.Rendering.Universal;
 /// dokunulmaz).
 ///
 /// Her kare (SimulationSystemGroup icinde, bu sirayla):
-///   1. Hareket: S1 MovementSystem (degismedi).
+///   0. S2FixedTimeSystem: dunya zamani sabit dt = 1/60 (dogrulama VE olcum
+///      modunda; kare suresi olcumu gercek zamanla kalir).
+///   1. Hareket: S1 MovementSystem (degismedi; sabit dt'yi SystemAPI.Time'dan okur).
 ///   2-5. S2CollisionSystem (Burst, ana is parcacigi): grid (indeks), komsu
 ///        hucre testi, elastik tepki, cift sayilari S2Stats singleton'ina.
 /// Yonetici LateUpdate'te S2Stats'i okur.
@@ -84,8 +86,11 @@ public class S2DotsManager : MonoBehaviour
 
         var world = World.DefaultGameObjectInjectionWorld;
         entityManager = world.EntityManager;
-        var system = world.CreateSystem<S2CollisionSystem>();
-        world.GetExistingSystemManaged<SimulationSystemGroup>().AddSystemToUpdateList(system);
+        var simGroup = world.GetExistingSystemManaged<SimulationSystemGroup>();
+        simGroup.AddSystemToUpdateList(world.CreateSystem<S2CollisionSystem>());
+        // Sabit dt (1/60) hem dogrulama hem olcum modunda: grup basinda PushTime, sonunda PopTime
+        simGroup.AddSystemToUpdateList(world.CreateSystemManaged<S2FixedTimeSystem>());
+        simGroup.AddSystemToUpdateList(world.CreateSystemManaged<S2RestoreTimeSystem>());
 
         Debug.Log($"[S2 DOTS] entity shader: {material.shader.name} | pipeline: {args.DotsPipeline}");
 
@@ -93,9 +98,8 @@ public class S2DotsManager : MonoBehaviour
         {
             validating = true;
             bruteforce = args.N <= S2Params.ValidateBruteforceMaxN;
-            // captureDeltaTime bu karenin deltaTime'ini degistirmez (kare basinda
-            // hesaplandi); spawn bir sonraki karede, ilk adim kesin 1/60 ile olsun.
-            Time.captureDeltaTime = S2Params.FixedDt;
+            // Simulasyon dt'si S2FixedTimeSystem'den gelir (olcum moduyla ayni yol);
+            // spawn ilk Update'te.
             validateSpawnPending = true;
             Debug.Log($"[S2 DOTS] Dogrulama: N={args.N}, seed={args.Seed}, {args.Frames} kare, dt=1/60" +
                       (bruteforce ? ", O(N^2) kontrol" : ""));
