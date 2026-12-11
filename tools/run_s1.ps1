@@ -18,7 +18,7 @@
     Zaten gecerli sonuc dosyasi olan kosular atlanir (-Force ile yeniden alinir);
     yarida kesilirse ayni komutu tekrar calistirmak kaldigi yerden devam eder.
     Basarisiz kosular failures.log'a yazilir, digerleri etkilenmez.
-    Sonda tum kosu dosyalari s1_runs.csv'de birlestirilir.
+    Sonda tum kosu dosyalari s1_runs.csv'de (S2: s2_runs.csv) birlestirilir.
 
 .EXAMPLE
     .\tools\run_s1.ps1
@@ -122,7 +122,7 @@ elseif (-not [System.IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $Rep
 
 $LogDir     = Join-Path $OutDir 'logs'
 $FailureLog = Join-Path $OutDir 'failures.log'
-$MergedCsv  = Join-Path $OutDir 's1_runs.csv'
+$MergedCsv  = Join-Path $OutDir $(if ($IsS2) { 's2_runs.csv' } else { 's1_runs.csv' })
 # v2: 16 sutun (graphics_api eklendi). v1 (15 sutun) dosyalar da gecerli sayilir;
 # eksik graphics_api kosunun logundan okunur, log yoksa "unrecorded" yazilir.
 $HeaderV1   = 'engine,paradigm,scenario,N,run_index,mean_frame_time_ms,mean_fps,process_private_bytes,' +

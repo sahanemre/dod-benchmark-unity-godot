@@ -185,7 +185,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2 -N 1000,1
 ```
 
 8 koşu, yaklaşık 4 dakika. Hepsi `OK` olmalı. Birleşik CSV 17 sütunludur
-(`scenario=S2`, son sütun `collision_pairs_mean`).
+(`scenario=S2`, son sütun `collision_pairs_mean`). Birleşik dosya `s2_runs.csv`.
 
 ## 4. Tam S2 ölçümü (parity, 4 yapılandırma × 5 N × 10 koşu)
 
@@ -204,13 +204,32 @@ S2'de varsayılan zaman aşımı 600 s'dir. Koşuyu kesme.
   sabit olduğu için k'ıncı kare dört yapılandırmada aynı durumdur (float
   farkları dışında). Ortalama yine de birebir aynı olmaz, çünkü ölçüm
   penceresi gerçek zamanla seçilir: hızlı yapılandırma 3–13 s arasında
-  binlerce kare işler (örneğin kare 2000–8000), yavaş olan birkaç düzine
-  (örneğin kare 30–130). Referansta çift sayısı ilk ~5 karede düşer (spawn'daki
-  üst üste binmeler ayrılır), sonra durağandır. Örneğin N=10000'de kare
-  31–300 ortalaması 5642,5, kare 151–300 ortalaması 5647,3 (%0,1 fark). Bu
-  yüzden yapılandırmalar arasında genelde %1'in altında fark beklenir. Az
-  kare ölçülen yavaş yapılandırmalarda örnekleme gürültüsüyle birkaç %
-  olabilir. Tutarlı ve büyük bir fark (ör. %5+) hata işaretidir.
+  binlerce kare işler, yavaş olan yalnızca birkaç yüz. Bu farkın iki nedeni var:
+  1. İlk ~5 karede çift sayısı düşer, çünkü spawn'daki üst üste binmeler
+     ayrılır.
+  2. Sonra çift sayısı **yavaşça artar.** Başlangıçta tüm hızlar 300'dür;
+     elastik çarpışmalar hız dağılımını genişletir ve yavaş entity'ler daha
+     uzun süre üst üste kalır.
+
+  Referans, N=10000, kare aralıklarına göre ortalama çift sayısı:
+
+  | Kare aralığı | 74–317 | 300–1000 | 1000–2000 | 2000–4000 | 4000–8000 |
+  |---|---|---|---|---|---|
+  | Ortalama çift | 5646,8 | 5672,2 | 5692,0 | 5710,0 | 5724,7 |
+
+  N=1000'de bu kayma yoktur; değerler 44,7–45,4 arasında kalır.
+
+  Smoke testte (N=10000) her yapılandırmanın değeri, kendi ölçtüğü kare
+  aralığındaki referans değeriyle uyuşur:
+  - Godot OOP (41 ms, kare ~74–317): 5645,9
+  - Unity OOP (11 ms, kare ~270–1180): 5668,0
+  - Unity DOTS (3,5 ms, kare ~870–3760): 5700,9
+  - Godot DOD (2,1 ms, kare ~1400–6100): 5711,1
+
+  Yani yapılandırmalar arası kare başına iş farkı N=10000'de en fazla ~%1,2
+  çifttir; kare süresi farkları ise kat düzeyindedir. Tutarlı ve büyük bir
+  fark (ör. %5+) hata işaretidir. Yüksek N'de yavaş yapılandırmalar çok erken
+  kareleri ölçer; bu fark orada biraz büyüyebilir.
 - **Simülasyon süresi gerçek süreden farklıdır.** Kare başına 1/60 s
   ilerlendiği için 13 s'lik ölçümde hızlı yapılandırma dakikalarca, yavaş
   yapılandırma birkaç saniye simülasyon işler. Ölçülen şey kare başına iş
