@@ -12,7 +12,7 @@ class_name RunArgs extends RefCounted
 ##   parity   : dort konfigurasyonda esit goruntu/render kosullari
 ## --dots-pipeline original | lean  (yalnizca Unity DOTS'ta anlamli; burada
 ##   kabul edilir ve yok sayilir, CSV'ye "na" yazilir)
-## --scenario S1 | S2  (varsayilan S1; S2 ayri sahnede: --scene res://scenes/S2Main.tscn)
+## --scenario S1 | S2  (varsayilan S1; S2 ayri sahnede, runner exe yanina gecici override.cfg yazarak secer)
 ## --validate          (S2: sabit dt ile deterministik dogrulama kosusu)
 ## --frames <k>        (dogrulama kare sayisi, varsayilan 300)
 ##

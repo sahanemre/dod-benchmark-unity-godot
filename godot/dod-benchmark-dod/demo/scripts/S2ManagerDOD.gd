@@ -1,7 +1,8 @@
 extends Node2D
 
 ## S2 (carpisma) yoneticisi — Godot DOD (native C++).
-## Ayri sahne: res://scenes/S2Main.tscn (calistirma: --scene res://scenes/S2Main.tscn).
+## Ayri sahne: res://scenes/S2Main.tscn (export edilmis build --scene kabul etmez; runner
+## ana sahneyi exe yanina gecici override.cfg yazarak S2Main.tscn yapar).
 ## S1 sahnesine ve BenchmarkOrchestrator'a dokunmaz.
 ##
 ## Her kare (tek C++ cagrisi zinciri, bu sirayla):

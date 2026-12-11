@@ -110,8 +110,16 @@ Yalnızca parity build'leri gerekir; published build'lere dokunma.
 
 - `template_debug`'ı yeniden derleme. Published Godot DOD, makaledeki DLL'i
   kullanır.
-- Godot export'u yeni `scenes/S2Main.tscn` sahnesini ve scriptleri
-  kendiliğinden içerir; ana sahne (S1) değişmedi.
+- Godot export'u yeni `scenes/S2Main.tscn` sahnesini ve scriptleri içerir
+  (Resources → **Export all resources in the project**); ana sahne (S1)
+  değişmedi.
+- **Godot'ta S2 sahnesi nasıl seçilir:** Godot 4 export şablonları komut
+  satırında sahne seçimini (`--scene`) kabul etmez; denenirse çıkış kodu 1
+  ile kapanır. Bu yüzden runner, S2 koşusu süresince exe'nin yanına geçici
+  bir `override.cfg` yazar (ana sahne = `S2Main.tscn`) ve koşu bitince siler.
+  Dosyanın ilk satırı `; run_s1.ps1 S2 gecici ayari ...`dır. Koşu yarıda
+  kesilirse bir sonraki çalıştırmada temizlenir. Build klasöründe runner'a ait
+  olmayan bir `override.cfg` varsa runner hiç koşmadan durur.
 - Aynı build'ler S1'de de kullanılır. `--scenario` verilmezse S1 eskisi gibi
   çalışır.
 

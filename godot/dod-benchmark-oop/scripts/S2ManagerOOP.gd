@@ -1,7 +1,8 @@
 extends Node2D
 
 ## S2 (carpisma) yoneticisi — Godot OOP (GDScript).
-## Ayri sahne: res://scenes/S2Main.tscn (calistirma: --scene res://scenes/S2Main.tscn).
+## Ayri sahne: res://scenes/S2Main.tscn (export edilmis build --scene kabul etmez; runner
+## ana sahneyi exe yanina gecici override.cfg yazarak S2Main.tscn yapar).
 ## S1 sahnesine ve BenchmarkManager'a dokunmaz.
 ##
 ## Her kare, bu sirayla:

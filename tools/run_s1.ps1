@@ -136,6 +136,13 @@ if ($IsS2) {
 }
 # S2 Godot sahnesi (S1 sahnesine dokunulmaz)
 $GodotS2Scene = 'res://scenes/S2Main.tscn'
+# Godot 4 export sablonlari komut satirindan sahne secimini (--scene ya da
+# konumsal .tscn) KABUL ETMEZ (disable_path_overrides; cikis kodu 1). Bu yuzden
+# S2 kosusunda exe'nin yanina gecici bir override.cfg yazilir (ana sahne =
+# S2Main.tscn) ve kosu bitince silinir. Export sablonlari override.cfg'yi
+# destekler. S1 kosularinda bu dosya bulunmaz.
+$GodotOverrideMarker = '; run_s1.ps1 S2 gecici ayari (kosu bitince otomatik silinir)'
+$GodotOverrideText = $GodotOverrideMarker + "`n`n[application]`n`nrun/main_scene=`"$GodotS2Scene`"`n"
 # S2'de Godot OOP yuksek N'de cok yavas olabilir: varsayilan zaman asimi daha uzun
 if ($IsS2 -and -not $PSBoundParameters.ContainsKey('TimeoutSec')) { $TimeoutSec = 600 }
 $RunFileRx  = '^(unity-oop|unity-dots|godot-oop|godot-dod)_(published|parity)(_(original|lean))?(_(d3d11|d3d12))?_N\d+_run\d+\.csv$'
@@ -435,6 +442,30 @@ function Resolve-BuildPath([object]$Section, [string]$Key, [string]$What) {
     return (Resolve-Path -LiteralPath $path).Path
 }
 
+function Get-GodotOverridePath([string]$ExePath) {
+    return (Join-Path (Split-Path -Parent $ExePath) 'override.cfg')
+}
+
+# Runner'in yazdigi override.cfg'yi siler. Baska bir override.cfg varsa durur:
+# proje ayarlarini degistirir, olcumu sessizce etkilemesin.
+function Clear-GodotOverride([string]$ExePath) {
+    $path = Get-GodotOverridePath $ExePath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    $first = [string](Get-Content -LiteralPath $path -TotalCount 1)
+    if ($first.Trim() -eq $GodotOverrideMarker) {
+        Remove-Item -LiteralPath $path -Force
+    }
+    else {
+        throw ("Godot build klasorunde runner'a ait olmayan bir override.cfg var: {0}`n" +
+               "Bu dosya proje ayarlarini degistirir; kaldirin ya da baska yere tasiyin.") -f $path
+    }
+}
+
+function Set-GodotS2Override([string]$ExePath) {
+    [System.IO.File]::WriteAllText((Get-GodotOverridePath $ExePath), $GodotOverrideText,
+        (New-Object System.Text.UTF8Encoding($false)))
+}
+
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
@@ -456,6 +487,11 @@ foreach ($prof in $Profiles) {
         $Exe["$prof|$cfg"] = Resolve-BuildPath $sectionProp.Value $cfg "$prof / $cfg"
     }
 }
+
+# Onceki (yarida kesilmis) bir S2 kosusundan kalan override.cfg'yi temizle;
+# yabanci bir override.cfg varsa hic kosmadan dur.
+$GodotExes = @($Exe.Keys | Where-Object { $_ -like '*|godot-*' } | ForEach-Object { $Exe[$_] } | Select-Object -Unique)
+foreach ($ge in $GodotExes) { Clear-GodotOverride $ge }
 
 # published Godot DOD: makaledeki debug export'un yukledigi GDExtension DLL'inin
 # AYNISI olmali. Export klasorundeki DLL, eski build klasorundeki referansla
@@ -581,9 +617,10 @@ try {
                 -WorkingDirectory (Split-Path -Parent $exePath)
         }
         else {
-            # Godot kullanici argumanlari "--" sonrasina gelir; S2 ayri sahnede
+            # Godot kullanici argumanlari "--" sonrasina gelir. S2 ayri sahnede:
+            # ana sahne gecici override.cfg ile secilir (export'ta --scene yok).
             $argLine = '-- ' + $appArgs
-            if ($IsS2) { $argLine = "--scene $GodotS2Scene " + $argLine }
+            if ($IsS2) { Set-GodotS2Override $exePath }
             $p = Start-Process -FilePath $exePath -ArgumentList $argLine -PassThru `
                 -WorkingDirectory (Split-Path -Parent $exePath) `
                 -RedirectStandardOutput "$logBase.out.log" -RedirectStandardError "$logBase.err.log"
@@ -611,6 +648,9 @@ try {
                 $reason = 'cikis kodu 0 ama gecerli sonuc dosyasi yok'
             }
         }
+
+        # S2 override.cfg yalnizca bu kosu suresince var
+        if ($EngineOf[$job.Config] -ne 'unity' -and $IsS2) { Clear-GodotOverride $exePath }
 
         $secs = ((Get-Date) - $t0).TotalSeconds
         if ($null -eq $reason -and $job.Validate) {
@@ -642,6 +682,8 @@ try {
 finally {
     # Uyku ayarlarini eski haline getir (ES_CONTINUOUS)
     [S1Bench.Power]::SetThreadExecutionState([uint32]2147483648) | Out-Null
+    # Kosu yarida kesildiyse (Ctrl+C) S2 override.cfg geride kalmasin
+    foreach ($ge in $GodotExes) { try { Clear-GodotOverride $ge } catch { Write-Warning $_ } }
 }
 
 $elapsed = (Get-Date) - $started
