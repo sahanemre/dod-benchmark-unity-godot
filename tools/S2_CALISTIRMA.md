@@ -94,8 +94,9 @@ Sabit dt değişikliğinden sonra ayrıca:
 - **Unity DOTS:** `S2FixedTimeSystem` burada derlenemedi; Unity'de derlenip
   doğrulama koşusuyla kontrol edilecek.
 
-Unity build'inde Burst/IL2CPP float farkları küçük sapmalar üretebilir.
-Gerçek sonuç için aşağıdaki doğrulama koşusunu çalıştır.
+Unity build'inde Mono JIT ve Burst'ün float yuvarlaması referanstan farklı
+olabilir. Bu yüzden yörüngeler birkaç kare sonra ayrılır (bkz. "Kabul
+ölçütü"). Gerçek sonuç için aşağıdaki doğrulama koşusunu çalıştır.
 
 ## 1. Build'ler
 
@@ -141,10 +142,41 @@ Tablo `results\benchmarks\s2_validate\validate_summary.txt` dosyasına da
 yazılır.
 
 **Kabul ölçütü:**
-- İlk ~50 karede fark 0 ya da çok küçük olmalı.
-- Sonrasında float farkları kaotik sistemde büyüyebilir; birkaç çiftlik
-  sapma kabul edilir.
-- O(N²) hatası 0 olmalı.
+- O(N²) hatası 0 olmalı (grid doğru).
+- **Godot (GDScript Vector2, C++):** referansla 300/300 birebir.
+- **Unity (Mono JIT, Burst):**
+  - Referansla birebir başlar, birkaç kare sonra ayrılır.
+  - Ayrılmadan önceki kareler birebir olmalı. N=10000'de bu, binlerce çift
+    ve tepki demektir; bir mantık hatası bunu sağlayamaz.
+  - Ayrıldıktan sonra çift sayıları referansla aynı aralıkta kalmalı.
+
+**Unity neden ayrılır:** Unity'nin Mono JIT'i ve Burst, float işlemleri
+referanstan farklı yuvarlayabilir (ara sonuçlar daha yüksek hassasiyette ya
+da FMA). Sistem kaotiktir: son basamaktaki (ulp düzeyi) bir fark, bir çiftin
+`d² < (2r)²` eşiğini ya da yaklaşma testini birkaç karede değiştirir ve
+yörüngeler ayrılır. Referansı yalnızca yuvarlamayı değiştirerek derlemek
+aynı tabloyu verir:
+- `gcc -O2 -mfma -ffp-contract=fast` (FMA), ya da
+- ara sonuçları double'da tutan değişken.
+
+İkisi de normal referanstan Unity OOP ile **aynı karelerde** ayrılır:
+N=1000'de kare 24, N=10000'de kare 7.
+
+Windows'taki ilk doğrulamanın sonuçları:
+
+| | ilk fark (N=1000) | ilk fark (N=10000) | O(N²) hata |
+|---|---|---|---|
+| Godot OOP / DOD | yok (300/300) | yok (300/300) | 0 |
+| Unity OOP | 24 | 7 | 0 |
+| Unity DOTS | 34 | 7 | 0 |
+| Referans, FMA ile | 24 | 7 | – |
+| Referans, double ara hesapla | 24 | 7 | – |
+
+Sonuç: dört yapılandırma aynı algoritmayı çalıştırır. Godot'ta kare kare
+aynı durum işlenir. Unity'de durum ilk karelerde aynıdır, sonra yalnızca
+float yuvarlaması yüzünden ayrılır; iş yükü istatistiksel olarak aynı kalır
+(aynı yoğunluk, aynı ortalama çift sayısı). Bunu ölçüm modundaki
+`collision_pairs_mean` gösterir (smoke test).
 
 ## 3. Smoke test (4 yapılandırma, N = 1000 ve 10000, 1 koşu)
 
