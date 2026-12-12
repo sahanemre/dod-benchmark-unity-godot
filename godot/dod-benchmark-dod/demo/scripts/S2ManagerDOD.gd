@@ -102,7 +102,10 @@ func _spawn() -> void:
 ## Bir kare: hareket + carpisma. Kesisen cift sayisini dondurur.
 func _step(dt: float) -> int:
 	_world.update(dt, S2Params.WORLD_MIN, S2Params.WORLD_MAX)
-	var pairs: int = _world.collide(S2Params.WORLD_MIN, S2Params.WORLD_MAX, S2Params.CELL)
+	# --no-collide kontrol kosusu (yalnizca olcum modunda): carpisma adimi atlanir
+	var pairs := 0
+	if not _session.args.no_collide:
+		pairs = _world.collide(S2Params.WORLD_MIN, S2Params.WORLD_MAX, S2Params.CELL)
 	_multimesh.buffer = _world.get_buffer()
 	return pairs
 
@@ -158,8 +161,8 @@ func _start_test() -> void:
 	_pairs_frames = 0
 	_session.on_test_started(get_window())
 	_spawn()
-	print("[S2 DOD] Test basladi: %d entity, seed=%d, warmup kare 1-%d, olcum kare %d-%d" % [
-		_session.args.n, _session.args.run_seed(), _warmup, _warmup + 1, _warmup + _measure])
+	print("[S2 DOD] Test basladi: %d entity, seed=%d,%s warmup kare 1-%d, olcum kare %d-%d" % [
+		_session.args.n, _session.args.run_seed(), " CARPISMA KAPALI (kontrol)," if _session.args.no_collide else "", _warmup, _warmup + 1, _warmup + _measure])
 
 
 func _validate_frame() -> void:

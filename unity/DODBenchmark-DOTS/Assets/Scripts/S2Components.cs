@@ -15,4 +15,5 @@ public struct S2Stats : IComponentData
     public int Pairs;      // kesisen cift sayisi
     public int Responses;  // tepki verilen cift sayisi
     public int Steps;      // yapilan carpisma adimi (kare hizalamasi icin)
+    public bool SkipCollision; // --no-collide kontrol kosusu: toplama/carpisma/geri yazma atlanir
 }

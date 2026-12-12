@@ -15,6 +15,7 @@ class_name RunArgs extends RefCounted
 ## --scenario S1 | S2  (varsayilan S1; S2 ayri sahnede, runner exe yanina gecici override.cfg yazarak secer)
 ## --validate          (S2: sabit dt ile deterministik dogrulama kosusu)
 ## --frames <k>        (dogrulama kare sayisi, varsayilan 300)
+## --no-collide        (S2 kontrol kosusu: carpisma adimi atlanir, gerisi ayni)
 ##
 ## --n verilmezse unattended=false olur ve uygulama HUD ile manuel calisir.
 
@@ -29,6 +30,7 @@ var idle_delay: float = 2.0   ## testi baslatmadan once bosta bekleme (s)
 var profile: String = "parity"
 var scenario: String = "S1"
 var validate: bool = false
+var no_collide: bool = false
 var frames: int = 300
 var error: String = ""        ## bos degilse argumanlar gecersiz
 
@@ -76,6 +78,8 @@ static func parse(args: PackedStringArray) -> RunArgs:
 		r.scenario = sc
 	if map.has("validate"):
 		r.validate = true
+	if map.has("no-collide"):
+		r.no_collide = true
 	if map.has("frames"):
 		var fr := String(map["frames"])
 		if not fr.is_valid_int() or fr.to_int() <= 0:

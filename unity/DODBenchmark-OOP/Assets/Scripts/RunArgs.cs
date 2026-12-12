@@ -19,6 +19,7 @@ using System.Globalization;
 /// --scenario S1 | S2 (varsayilan S1; S2'de S2Bootstrap S1 yoneticisini devre disi birakir)
 /// --validate         (S2: sabit dt ile deterministik dogrulama kosusu)
 /// --frames <k>       (dogrulama kare sayisi, varsayilan 300)
+/// --no-collide       (S2 kontrol kosusu: carpisma adimi atlanir, gerisi ayni)
 ///
 /// --n verilmezse Unattended=false olur ve uygulama HUD ile manuel calisir.
 /// </summary>
@@ -37,6 +38,7 @@ public class RunArgs
     public string GraphicsApiArg;    // null = profilin varsayilani
     public string Scenario = "S1";
     public bool Validate;
+    public bool NoCollide;
     public int Frames = 300;
     public string Error;             // null degilse argumanlar gecersiz
 
@@ -106,6 +108,8 @@ public class RunArgs
         }
         if (map.ContainsKey("validate"))
             r.Validate = true;
+        if (map.ContainsKey("no-collide"))
+            r.NoCollide = true;
         if (map.TryGetValue("frames", out string fr))
         {
             if (!int.TryParse(fr, NumberStyles.Integer, ci, out r.Frames) || r.Frames <= 0)

@@ -59,6 +59,16 @@ public partial struct S2CollisionSystem : ISystem
     [BurstCompile]
     public void OnUpdate(ref SystemState state)
     {
+        // --no-collide kontrol kosusu: yalnizca adim sayaci ilerler (kare hizalamasi)
+        if (SystemAPI.GetSingleton<S2Stats>().SkipCollision)
+        {
+            var st = SystemAPI.GetSingletonRW<S2Stats>();
+            st.ValueRW.Pairs = 0;
+            st.ValueRW.Responses = 0;
+            st.ValueRW.Steps += 1;
+            return;
+        }
+
         int n = SystemAPI.QueryBuilder().WithAll<S2Index>().Build().CalculateEntityCount();
         if (n > capacity)
         {

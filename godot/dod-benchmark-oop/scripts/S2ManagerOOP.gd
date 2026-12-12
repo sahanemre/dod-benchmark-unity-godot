@@ -113,6 +113,9 @@ func _step_if_moved() -> int:
 	if _entities.is_empty() or _entities[0].steps == _last_steps:
 		return -1
 	_last_steps = _entities[0].steps
+	# --no-collide kontrol kosusu (yalnizca olcum modunda): carpisma adimi atlanir
+	if _session.args.no_collide and not _validating:
+		return 0
 	return _collide()
 
 
@@ -226,8 +229,8 @@ func _start_test() -> void:
 	_pairs_frames = 0
 	_session.on_test_started(get_window())
 	_spawn()
-	print("[S2 OOP] Test basladi: %d entity, seed=%d, warmup kare 1-%d, olcum kare %d-%d" % [
-		_session.args.n, _session.args.run_seed(), _warmup, _warmup + 1, _warmup + _measure])
+	print("[S2 OOP] Test basladi: %d entity, seed=%d,%s warmup kare 1-%d, olcum kare %d-%d" % [
+		_session.args.n, _session.args.run_seed(), " CARPISMA KAPALI (kontrol)," if _session.args.no_collide else "", _warmup, _warmup + 1, _warmup + _measure])
 
 
 func _validate_frame() -> void:
