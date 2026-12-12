@@ -1,0 +1,2 @@
+engine,paradigm,scenario,N,run_index,mean_frame_time_ms,mean_fps,process_private_bytes,window_mode,render_width,render_height,dots_color,profile,dots_pipeline,focus_lost,graphics_api,collision_pairs_mean
+unity,dod,S2,100000,9,41.3814,24.17,1079136256,exclusive,1920,1080,on,parity,lean,0,d3d12,917970.86

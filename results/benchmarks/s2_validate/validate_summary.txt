@@ -1,0 +1,40 @@
+
+=== N = 1000: kare basina kesisen cift sayisi (pairs) ===
+  kare    referans   unity-oop  unity-dots   godot-oop   godot-dod
+     1          93          93          93          93          93
+     2          60          60          60          60          60
+     5          46          46          46          46          46
+    10          52          52          52          52          52
+    25          49          49          49          49          49
+    50          47          45          49          47          47
+   100          40          47          37          40          40
+   200          32          46          49          32          32
+   300          61          44          47          61          61
+
+--- N = 1000: 'referans' ile karsilastirma ---
+konfig           ayni kare  ilk fark   max|d| 1-50   max|d| tumu  O(N^2) hata
+unity-oop           31/300        24            15            24            0
+unity-dots          37/300        34             4            25            0
+godot-oop          300/300         -             0             0            -
+godot-dod          300/300         -             0             0            0
+
+=== N = 10000: kare basina kesisen cift sayisi (pairs) ===
+  kare    referans   unity-oop  unity-dots   godot-oop   godot-dod
+     1        8044        8044        8044        8044        8044
+     2        6520        6520        6520        6520        6520
+     5        5750        5750        5750        5750        5750
+    10        5706        5699        5714        5706        5706
+    25        5671        5636        5605        5671        5671
+    50        5633        5615        5593        5633        5633
+   100        5703        5657        5533        5703        5703
+   200        5624        5661        5740        5624        5624
+   300        5729        5616        5734        5729        5729
+
+--- N = 10000: 'referans' ile karsilastirma ---
+konfig           ayni kare  ilk fark   max|d| 1-50   max|d| tumu  O(N^2) hata
+unity-oop            6/300         7           191           226            -
+unity-dots           6/300         7           178           259            -
+godot-oop          300/300         -             0             0            -
+godot-dod          300/300         -             0             0            -
+
+ayni kare: pairs ve responses birebir ayni. O(N^2) hata: grid sonucunun brute-force'tan farkli oldugu kare (N <= 2000).
