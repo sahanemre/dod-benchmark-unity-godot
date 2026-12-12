@@ -7,6 +7,8 @@ Olcum penceresi KARE sayisiyla tanimlidir (N<=10K: kare 61-660, N>=50K: kare
 Girdi:
   results/benchmarks/s2/s2_runs.csv   S2 tam set
   results/benchmarks/s1/s1_runs.csv   S1 parity tam set (S2'nin ek maliyeti icin)
+  results/benchmarks/s2_nocollide/s2_runs.csv  (varsa) S2 kontrol kosusu, carpisma
+      kapali; carpisma maliyeti = S2 - S2(no-collide) (T6, fig_s2_collision_cost)
 
 Cikti:
   results/analysis/s2/*.csv + README.md   tablolar ve ozet
@@ -168,6 +170,30 @@ for cfg in ORDER:
 t5 = pd.DataFrame(t5)
 t5.to_csv(OUT_T / "t5_s1_to_s2_cost.csv", index=False, float_format="%.4f")
 
+# T6: saf carpisma maliyeti = S2 - S2(no-collide). Iki kosu arasindaki tek fark
+# carpisma adimi (DOTS'ta chunk -> dizi toplama ve geri yazma dahil).
+NC_PATH = BENCH / "s2_nocollide" / "s2_runs.csv"
+t6 = None
+if NC_PATH.exists():
+    nc = load(NC_PATH)
+    t6 = []
+    for cfg in ORDER:
+        for n in ENTITY_COUNTS:
+            a, b = cell(s2, cfg, n), cell(nc, cfg, n)
+            if len(b) < 2:
+                continue
+            diff = a.mean() - b.mean()
+            se = np.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+            dof = se ** 4 / ((a.var(ddof=1) / len(a)) ** 2 / (len(a) - 1) + (b.var(ddof=1) / len(b)) ** 2 / (len(b) - 1))
+            half = stats.t.ppf(0.975, dof) * se
+            pairs = cell(s2, cfg, n, "collision_pairs_mean").mean()
+            t6.append({"config": cfg, "N": n, "nocollide_ms": b.mean(), "s2_ms": a.mean(),
+                       "collision_ms": diff, "collision_ci95": half, "collision_share_pct": 100 * diff / a.mean(),
+                       "pairs": pairs, "ns_per_pair": 1e6 * diff / pairs, "ns_per_pair_ci95": 1e6 * half / pairs,
+                       "p_welch": welch(a, b)})
+    t6 = pd.DataFrame(t6)
+    t6.to_csv(OUT_T / "t6_collision_cost.csv", index=False, float_format="%.4f")
+
 
 # --------------------------------------------------------------------- sekiller
 def save(fig, name):
@@ -250,6 +276,18 @@ ax.legend(fontsize=8, frameon=True, edgecolor="black")
 save(fig, "fig_s2_memory")
 
 
+if t6 is not None and len(t6):
+    fig, ax = plt.subplots(figsize=(6.5, 4.0))
+    for cfg in ORDER:
+        d = t6[t6.config == cfg]
+        ax.errorbar(d.N, d.ns_per_pair, yerr=d.ns_per_pair_ci95, label=cfg, linewidth=1.5, markersize=5,
+                    markerfacecolor="white", markeredgewidth=1.2, capsize=3, **STYLE[cfg])
+    log_axes(ax, "Collision Cost per Intersecting Pair (ns)")
+    ax.set_title("S2: Collision Cost per Pair = (S2 $-$ S2 without collision) / pairs")
+    ax.legend(fontsize=8, frameon=True, edgecolor="black")
+    save(fig, "fig_s2_collision_cost")
+
+
 # ------------------------------------------------------------------------- rapor
 def md_table(headers, rows):
     out = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
@@ -293,12 +331,23 @@ L.append(md_table(
     ["Konfig", "N", "S1 (ms)", "S2 (ms)", "Ek (ms)", "S2/S1", "ns / çift"],
     [[r.config, nfmt(r.N), tr(r.s1_ms, 3), tr(r.s2_ms, 3), tr(r.extra_ms, 3), f"{tr(r.s2_over_s1)}×",
       tr(r.ns_per_pair, 0) if r.N >= 5000 else "–"] for r in t5.itertuples()]))
+if t6 is not None and len(t6):
+    L += ["", "## T6. Saf çarpışma maliyeti (S2 − S2 çarpışmasız, aynı kod ve kareler)", "",
+          "Kontrol koşusunda yalnızca çarpışma adımı atlanır (DOTS'ta toplama/geri yazma dahil).",
+          "GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.", ""]
+    L.append(md_table(
+        ["Konfig", "N", "Çarpışmasız (ms)", "S2 (ms)", "Çarpışma (ms) ± GA", "Payı", "ns / çift ± GA"],
+        [[r.config, nfmt(r.N), tr(r.nocollide_ms, 3), tr(r.s2_ms, 3),
+          f"{tr(r.collision_ms, 3)} ± {tr(r.collision_ci95, 3)}", f"%{tr(r.collision_share_pct, 0)}",
+          f"{tr(r.ns_per_pair, 0)} ± {tr(r.ns_per_pair_ci95, 0)}"] for r in t6.itertuples()]))
+
 L += ["", "## Veri kalitesi", "",
       f"- {len(s2)} koşu; odak kaybı: {int(s2.focus_lost.sum())}; grafik API: "
       f"{', '.join(sorted(s2.graphics_api.unique()))}; pencere: {', '.join(sorted(s2.window_mode.unique()))}.",
       f"- En yüksek CV: %{tr(t1.cv_pct.max(), 1)} ({t1.loc[t1.cv_pct.idxmax(), 'config']}, "
       f"N={nfmt(int(t1.loc[t1.cv_pct.idxmax(), 'N']))}).",
       "", "## Şekiller", "",
-      "`results/figures/s2/`: fig_s2_frametime, fig_s2_speedup, fig_s2_vs_s1, fig_s2_memory (png + pdf)."]
+      "`results/figures/s2/`: fig_s2_frametime, fig_s2_speedup, fig_s2_vs_s1, fig_s2_memory"
+      + (", fig_s2_collision_cost" if t6 is not None and len(t6) else "") + " (png + pdf)."]
 (OUT_T / "README.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 print("\n".join(L))

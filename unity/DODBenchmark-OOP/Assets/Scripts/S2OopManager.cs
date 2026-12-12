@@ -175,6 +175,7 @@ public class S2OopManager : MonoBehaviour
         session.OnTestStarted();
         Spawn();
         Debug.Log($"[S2 OOP] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}, " +
+                  (session.Args.NoCollide ? "CARPISMA KAPALI (kontrol), " : "") +
                   $"warmup kare 1-{warmupFrames}, olcum kare {warmupFrames + 1}-{warmupFrames + measureFrames}");
     }
 
@@ -186,7 +187,8 @@ public class S2OopManager : MonoBehaviour
         if (entities[0].Steps == lastSteps) return;
         lastSteps = entities[0].Steps;
 
-        int pairs = grid.Collide(entities);
+        // --no-collide kontrol kosusu (yalnizca olcum modunda): carpisma adimi atlanir
+        int pairs = (session.Args.NoCollide && !validating) ? 0 : grid.Collide(entities);
 
         if (validating)
         {

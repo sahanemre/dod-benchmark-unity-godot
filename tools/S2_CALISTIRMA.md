@@ -219,6 +219,27 @@ powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2
   kare + spawn ile tek koşu 100K'da 5–10 dakikayı bulabilir.
 - S2'de varsayılan zaman aşımı 1800 s'dir. Koşuyu kesme.
 
+## 5. Kontrol koşusu: çarpışma kapalı (saf çarpışma maliyeti için)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2 -NoCollide
+```
+
+- Exe'ye `--no-collide` geçer ve çarpışma adımı (grid, çift testi, tepki)
+  atlanır. Unity DOTS'ta chunk → dizi toplama ve geri yazma da atlanır; bu
+  veri taşıma bedeli de çarpışma maliyetinin parçası sayılır.
+- Dünya, kamera, entity'ler, başlangıç durumu, sabit dt ve ölçülen kareler
+  S2 ile aynıdır. `collision_pairs_mean` = 0 yazılır.
+- Çıktı `results\benchmarks\s2_nocollide\s2_runs.csv`. 200 koşu, tahmini
+  30–40 dk (çarpışma olmadığı için Godot OOP 100K da hızlıdır).
+- `analysis/analyze_s2.py` bu dosyayı bulursa T6'yı ve
+  `fig_s2_collision_cost`'u üretir:
+  - çarpışma maliyeti = S2 − S2 (çarpışmasız), %95 GA (Welch);
+  - çift başına ns = bu fark / ölçülen karelerdeki ortalama çift sayısı.
+- Çarpışmasız koşuda entity'ler duvarlarda birikmez, yani konumları S2'den
+  farklıdır. Hareket ve çizim maliyeti konuma neredeyse bağlı olmadığı için
+  bu karşılaştırmayı etkilemez.
+
 ## Notlar ve kısıtlar
 
 - **`collision_pairs_mean`:** Ölçülen karelerin ortalama kesişen çift sayısı.

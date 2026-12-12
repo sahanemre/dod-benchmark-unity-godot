@@ -177,6 +177,9 @@ public class S2DotsManager : MonoBehaviour
 
         // S2Stats singleton'i spawn ile olusur: S2CollisionSystem bundan sonra calisir
         statsEntity = entityManager.CreateEntity(typeof(S2Stats));
+        // --no-collide (yalnizca olcum modunda): carpisma sistemi yalnizca adim sayar
+        entityManager.SetComponentData(statsEntity,
+            new S2Stats { SkipCollision = session.Args.NoCollide && !session.Args.Validate });
         lastSteps = 0;
     }
 
@@ -228,6 +231,7 @@ public class S2DotsManager : MonoBehaviour
         session.OnTestStarted();
         Spawn();
         Debug.Log($"[S2 DOTS] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}, " +
+                  (session.Args.NoCollide ? "CARPISMA KAPALI (kontrol), " : "") +
                   $"warmup kare 1-{warmupFrames}, olcum kare {warmupFrames + 1}-{warmupFrames + measureFrames}");
     }
 

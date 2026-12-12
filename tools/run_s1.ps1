@@ -37,6 +37,11 @@
     Unity grafik API'sinin etkisi (parity, yalnizca API degisir).
 
 .EXAMPLE
+    .\tools\run_s1.ps1 -Scenario S2 -NoCollide
+    S2 kontrol kosusu (carpisma kapali) -> results\benchmarks\s2_nocollide.
+    Carpisma maliyeti = S2 - S2(no-collide) (analysis/analyze_s2.py).
+
+.EXAMPLE
     .\tools\run_s1.ps1 -Scenario S2 -Validate
     S2 dogrulamasi: dort konfigurasyon, N=1000 ve 10000, 300 kare sabit dt;
     referansla (tools/s2_reference) karsilastirma tablosu.
@@ -102,6 +107,10 @@ param(
     # bir kosu; varsayilan N = 1000, 10000) ve karsilastirma tablosu.
     [switch]$Validate,
 
+    # Yalnizca S2: kontrol kosusu. Carpisma adimi atlanir; dunya, entity'ler,
+    # sabit dt ve olculen kareler ayni. Carpisma maliyeti = S2 - S2(no-collide).
+    [switch]$NoCollide,
+
     [ValidateRange(10, 100000)]
     [int]$Frames = 300
 )
@@ -113,9 +122,11 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Scenario = $Scenario.ToUpperInvariant()
 $IsS2 = $Scenario -eq 'S2'
 if ($Validate -and -not $IsS2) { throw "-Validate yalnizca -Scenario S2 ile kullanilir." }
+if ($NoCollide -and -not $IsS2) { throw "-NoCollide yalnizca -Scenario S2 ile kullanilir." }
+if ($NoCollide -and $Validate) { throw "-NoCollide ve -Validate birlikte kullanilamaz." }
 if (-not $BuildsFile) { $BuildsFile = Join-Path $PSScriptRoot 's1_builds.json' }
 if (-not $OutDir) {
-    $sub = if ($Validate) { 's2_validate' } elseif ($IsS2) { 's2' } else { 's1' }
+    $sub = if ($Validate) { 's2_validate' } elseif ($NoCollide) { 's2_nocollide' } elseif ($IsS2) { 's2' } else { 's1' }
     $OutDir = Join-Path $RepoRoot "results\benchmarks\$sub"
 }
 elseif (-not [System.IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $RepoRoot $OutDir }
@@ -561,7 +572,7 @@ Write-Host ("Planlanan kosu: {0} | atlanan (zaten var): {1} | tahmini sure: ~{2:
 if ($IsS2 -and -not $Validate) {
     Write-Host "S2: pencere kare sayisiyla tanimli; Godot OOP 50K/100K kosulari tahminden cok daha uzun surer (100K: kosu basina ~5-10 dk)." -ForegroundColor Yellow
 }
-Write-Host "Senaryo: $Scenario$(if ($Validate) { ' (dogrulama, ' + $Frames + ' kare)' }) | Sonuclar: $OutDir"
+Write-Host "Senaryo: $Scenario$(if ($Validate) { ' (dogrulama, ' + $Frames + ' kare)' })$(if ($NoCollide) { ' (CARPISMA KAPALI, kontrol)' }) | Sonuclar: $OutDir"
 if ($plan.Count -eq 0) {
     Merge-Results
     return
@@ -607,6 +618,7 @@ try {
             $job.Profile, $job.Count, $job.Run, $idleArg, $outArg
         if ($job.Pipeline) { $appArgs += " --dots-pipeline=$($job.Pipeline)" }
         if ($IsS2) { $appArgs += ' --scenario=S2' }
+        if ($NoCollide) { $appArgs += ' --no-collide' }
         if ($job.Validate) { $appArgs += " --validate --frames=$Frames" }
 
         if ($EngineOf[$job.Config] -eq 'unity') {
