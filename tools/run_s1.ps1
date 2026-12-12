@@ -144,7 +144,10 @@ $GodotS2Scene = 'res://scenes/S2Main.tscn'
 $GodotOverrideMarker = '; run_s1.ps1 S2 gecici ayari (kosu bitince otomatik silinir)'
 $GodotOverrideText = $GodotOverrideMarker + "`n`n[application]`n`nrun/main_scene=`"$GodotS2Scene`"`n"
 # S2'de Godot OOP yuksek N'de cok yavas olabilir: varsayilan zaman asimi daha uzun
-if ($IsS2 -and -not $PSBoundParameters.ContainsKey('TimeoutSec')) { $TimeoutSec = 600 }
+# S2 olcum penceresi KARE sayisiyla tanimli (S2Params: N<=10K 60+600, N>=50K
+# 30+120 kare). Godot OOP 100K'da kare basina saniyeler surebilir; tek kosu
+# 5-10 dk olabilir, bu yuzden varsayilan zaman asimi uzun.
+if ($IsS2 -and -not $PSBoundParameters.ContainsKey('TimeoutSec')) { $TimeoutSec = 1800 }
 $RunFileRx  = '^(unity-oop|unity-dots|godot-oop|godot-dod)_(published|parity)(_(original|lean))?(_(d3d11|d3d12))?_N\d+_run\d+\.csv$'
 
 $ValidConfigs   = @('unity-oop', 'unity-dots', 'godot-oop', 'godot-dod')
@@ -555,6 +558,9 @@ foreach ($k in $indices) {
 $perRun = 6 + $IdleDelaySec + 13 + $CooldownSec
 Write-Host ("Planlanan kosu: {0} | atlanan (zaten var): {1} | tahmini sure: ~{2:N0} dk" -f `
     $plan.Count, $skipped, ($plan.Count * $perRun / 60))
+if ($IsS2 -and -not $Validate) {
+    Write-Host "S2: pencere kare sayisiyla tanimli; Godot OOP 50K/100K kosulari tahminden cok daha uzun surer (100K: kosu basina ~5-10 dk)." -ForegroundColor Yellow
+}
 Write-Host "Senaryo: $Scenario$(if ($Validate) { ' (dogrulama, ' + $Frames + ' kare)' }) | Sonuclar: $OutDir"
 if ($plan.Count -eq 0) {
     Merge-Results

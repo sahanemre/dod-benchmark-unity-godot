@@ -42,15 +42,35 @@ Unity'de S2 kamerası bu alanı gösterir (orthographic size 360, merkez
 ilerler; gerçek kare süresi simülasyonu etkilemez. Böylece dört yapılandırma
 k'ıncı karede aynı simülasyon durumunu (aynı pozisyonlar, aynı çiftler) işler;
 kare başına iş yükü aynıdır ve ölçülen tek şey bu işin ne kadar sürdüğüdür.
-Kare süresi ölçümü S1 ile aynıdır: 3 s warmup + 10 s ölçüm, **gerçek zamanla**.
 S1 değişmedi: S1'de dt hâlâ gerçek kare süresidir.
 
-| Yapılandırma | Sabit dt nasıl uygulanır | Kare süresi (gerçek zaman) |
+**Ölçüm penceresi (kare sayısıyla):** Kare k, spawn'dan sonraki k'ıncı
+simülasyon adımıdır. Dört yapılandırma **aynı kareleri** ölçer; böylece kare
+başına iş yükü de aynı olur:
+
+| N | Warmup (ölçülmez) | Ölçüm |
+|---|---|---|
+| 1K, 5K, 10K | kare 1–60 | kare 61–660 (600 kare) |
+| 50K, 100K | kare 1–30 | kare 31–150 (120 kare) |
+
+- Bellek ve görüntü kontrolü warmup'ın son karesinde (W) okunur.
+- Her örnek, ölçülen karenin **gerçek süresidir** (kare başlangıçları arası).
+- Neden S1'deki gibi saniye tabanlı pencere değil: yüksek N'de çift sayısı
+  zamanla güçlü biçimde artar. Saniye tabanlı pencerede hızlı yapılandırma geç
+  (daha ağır) kareleri ölçer. İlk S2 koşusunda 50K'da Godot DOD, Godot OOP'tan
+  kare başına ~2,5 kat fazla çift işlemişti (`results/benchmarks/s2_v1_timewindow/`).
+
+| Yapılandırma | Sabit dt nasıl uygulanır | Kare süresi (gerçek saat) |
 |---|---|---|
 | Unity OOP | `S2OopEntity.Update`, `Time.deltaTime` yerine `S2Params.FixedDt` | `Time.unscaledDeltaTime` |
 | Unity DOTS | `S2FixedTimeSystem`: SimulationSystemGroup başında `World.PushTime(dt = 1/60)`, sonunda `S2RestoreTimeSystem` ile `PopTime`. S1 `MovementSystem` değişmeden `SystemAPI.Time.DeltaTime` okur. Yalnızca S2'de oluşturulur. | `Time.unscaledDeltaTime` |
-| Godot OOP | `EntityS2.fixed_dt = 1/60` (her modda) | `_process(delta)` |
-| Godot DOD | `MovementWorld.update(FIXED_DT, …)` | `_process(delta)` |
+| Godot OOP | `EntityS2.fixed_dt = 1/60` (her modda) | ardışık `_process` çağrıları arası `Time.get_ticks_usec` farkı |
+| Godot DOD | `MovementWorld.update(FIXED_DT, …)` | ardışık `_process` çağrıları arası `Time.get_ticks_usec` farkı |
+
+Godot'ta `_process(delta)` kullanılmaz. Godot bu değeri
+`max_physics_steps_per_frame` (8) × 1/60 s = **133,3 ms** ile sınırlar; daha
+uzun kareler yanlış (kısa) ölçülür. İlk S2 koşusunda Godot OOP 50K/100K
+tam 133,3 ms görünmüştü. Unity'nin `unscaledDeltaTime`'ı sınırlanmaz.
 
 Önceki sürümdeki `Time.captureDeltaTime` kaldırıldı. Unity'de bu ayar
 `unscaledDeltaTime`'ı da değiştirdiği için ölçümde kullanılamazdı. Doğrulama
@@ -193,55 +213,38 @@ powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2 -N 1000,1
 powershell -ExecutionPolicy Bypass -File tools\run_s1.ps1 -Scenario S2
 ```
 
-Çıktı `results\benchmarks\s2\` altına gider. 200 koşu, tahmini
-**1,5–2 saat**. Her koşu 13 s gerçek süredir (simülasyon sabit dt ile ilerler); Godot OOP yüksek N'de
-kare başına saniyeler sürebilir, bu yüzden olası uzun açılış/spawn için
-S2'de varsayılan zaman aşımı 600 s'dir. Koşuyu kesme.
+Çıktı `results\benchmarks\s2\` altına gider. 200 koşu, tahmini **2–3 saat**.
+- Hızlı yapılandırmaların koşuları kısadır.
+- Godot OOP 50K'da kare başına ~0,5 s, 100K'da birkaç saniye sürer. 150
+  kare + spawn ile tek koşu 100K'da 5–10 dakikayı bulabilir.
+- S2'de varsayılan zaman aşımı 1800 s'dir. Koşuyu kesme.
 
 ## Notlar ve kısıtlar
 
-- **`collision_pairs_mean` yapılandırmalar arasında yakın çıkmalı.** dt
-  sabit olduğu için k'ıncı kare dört yapılandırmada aynı durumdur (float
-  farkları dışında). Ortalama yine de birebir aynı olmaz, çünkü ölçüm
-  penceresi gerçek zamanla seçilir: hızlı yapılandırma 3–13 s arasında
-  binlerce kare işler, yavaş olan yalnızca birkaç yüz. Bu farkın iki nedeni var:
-  1. İlk ~5 karede çift sayısı düşer, çünkü spawn'daki üst üste binmeler
-     ayrılır.
-  2. Sonra çift sayısı **yavaşça artar.** Başlangıçta tüm hızlar 300'dür;
-     elastik çarpışmalar hız dağılımını genişletir ve yavaş entity'ler daha
-     uzun süre üst üste kalır.
+- **`collision_pairs_mean`:** Ölçülen karelerin ortalama kesişen çift sayısı.
+  - Godot OOP ve DOD aynı kareleri bit düzeyinde aynı işler; değerleri
+    birebir aynı olmalı.
+  - Unity, float yuvarlaması yüzünden ilk karelerden sonra ayrılır (bkz.
+    "Kabul ölçütü"). Değerleri yakın çıkar ama birebir değil. Bu fark
+    çift sayısının hızla değiştiği yüksek N'de birkaç % olabilir.
 
-  Referans, N=10000, kare aralıklarına göre ortalama çift sayısı:
+  Referans, run 1 (seed 1001), ölçülen kareler:
 
-  | Kare aralığı | 74–317 | 300–1000 | 1000–2000 | 2000–4000 | 4000–8000 |
+  | N | 1K | 5K | 10K | 50K | 100K |
   |---|---|---|---|---|---|
-  | Ortalama çift | 5646,8 | 5672,2 | 5692,0 | 5710,0 | 5724,7 |
+  | Ortalama çift | 45,11 | 1262,46 | 5656,30 | 191 546,71 | 914 871,79 |
 
-  N=1000'de bu kayma yoktur; değerler 44,7–45,4 arasında kalır.
-
-  Smoke testte (N=10000) her yapılandırmanın değeri, kendi ölçtüğü kare
-  aralığındaki referans değeriyle uyuşur:
-  - Godot OOP (41 ms, kare ~74–317): 5645,9
-  - Unity OOP (11 ms, kare ~270–1180): 5668,0
-  - Unity DOTS (3,5 ms, kare ~870–3760): 5700,9
-  - Godot DOD (2,1 ms, kare ~1400–6100): 5711,1
-
-  Yani yapılandırmalar arası kare başına iş farkı N=10000'de en fazla ~%1,2
-  çifttir; kare süresi farkları ise kat düzeyindedir. Tutarlı ve büyük bir
-  fark (ör. %5+) hata işaretidir. Yüksek N'de yavaş yapılandırmalar çok erken
-  kareleri ölçer; bu fark orada biraz büyüyebilir.
-- **Simülasyon süresi gerçek süreden farklıdır.** Kare başına 1/60 s
-  ilerlendiği için 13 s'lik ölçümde hızlı yapılandırma dakikalarca, yavaş
-  yapılandırma birkaç saniye simülasyon işler. Ölçülen şey kare başına iş
-  süresidir; bu beklenen bir durumdur.
+  Godot (headless, run 1) N=1000 ve 50K'da bu değerleri birebir verdi.
+- **Yüksek N'de çift sayısı zamanla artar.** Entity'ler duvarlarda ve
+  köşelerde birikir: duvar kıstırması + pozisyon düzeltmesi olmaması. 50K
+  referansında duvar şeridindeki entity oranı %2,9'dan 900. karede %20,8'e
+  çıkar. Enerji korunur (ortalama hız 300'de sabit). Bu, algoritmanın bir
+  özelliğidir; kare tabanlı pencere sayesinde dört yapılandırma aynı kareleri
+  ölçer. 100K'da çift sayısı ölçüm penceresinde kare 31'de 786 binden kare
+  150'de 1 084 bine çıkar.
 - **Yüksek N'de yoğunluk çok yüksek.** N=100.000'de alanın kapsama oranı
   yaklaşık %406'dır: entity'ler üst üste biner (kare başına yüz binlerce
   kesişen çift).
 - **Godot OOP doğrulamasında O(N²) sütunu yoktur.** GDScript'te 300 kare
   brute force çok yavaştır. Aynı kontrol referans, Godot DOD ve Unity'de
   yapılır.
-- **Godot OOP'ta ölçülen kare sayısı az olabilir.** Yüksek N'de kare başına
-  birkaç saniye sürebilir; 10 s ölçüm penceresinde birkaç kare olabilir.
-  Runner süreyi raporlar. Warmup (3 s) bu durumda yalnızca birkaç kare sürer;
-  ilk ~5 karelik geçiş ortalamaya girebilir ve çift sayısını biraz
-  yükseltebilir.

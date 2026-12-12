@@ -12,16 +12,18 @@ extends Node2D
 ## Veri SoA dizilerinde, grid entity INDEKSI tutar.
 ##
 ## Simulasyon her modda sabit dt = 1/60 ile ilerler (dort yapilandirma kare
-## kare ayni durumu isler); kare suresi olcumu gercek zamanla (delta) yapilir.
+## kare ayni durumu isler).
 ##
 ## Modlar:
 ##   --validate : --frames kare; kare basina cift sayilari dosyaya yazilir
 ##                (N <= 2000'de O(N^2) kontrol sutunu ile).
-##   aksi halde : S1 ile ayni olcum (bosta bekleme, 3 s warmup + 10 s olcum,
-##                gercek zaman); CSV'ye collision_pairs_mean eklenir.
+##   aksi halde : olcum. Pencere KARE sayisiyla tanimli (S2Params): kare 1..W
+##                warmup (bellek/goruntu W'de okunur), kare W+1..W+M olculur.
+##                Ornek = o karenin GERCEK suresi: ardisik _process cagrilari
+##                arasi Time.get_ticks_usec farki (delta degil: Godot delta'yi
+##                8/60 s ile sinirlar). CSV'ye collision_pairs_mean eklenir.
 
 @export var entity_counts: Array[int] = [1000, 5000, 10000, 50000, 100000]
-@export var test_duration: float = 10.0
 
 var _world: RefCounted = null         # MovementWorld (native)
 var _multimesh: MultiMesh
@@ -29,7 +31,12 @@ var _session: S1RunSession
 var _stats: FrameStatistics
 
 var _is_testing := false
-var _test_timer := 0.0
+var _warmup := 0
+var _measure := 0
+var _step_index := 0      # bu testte islenen simulasyon adimi sayisi
+var _prev_step := 0       # onceki karede islenen adim (0: yok)
+var _last_usec := 0
+var _measured_usec := 0
 var _pairs_sum := 0.0
 var _pairs_frames := 0
 
@@ -113,32 +120,46 @@ func _process(delta: float) -> void:
 	if not _is_testing:
 		return
 
-	# Simulasyon sabit dt ile; zamanlayici ve kare suresi gercek delta ile
-	var pairs := _step(S2Params.FIXED_DT)
-	_test_timer += delta
-	_session.after_timer_advance(_test_timer, delta, get_window())
+	# Gercek saat: onceki karenin (adim _prev_step) suresi = ardisik
+	# _process cagrilari arasi
+	var now := Time.get_ticks_usec()
+	if _prev_step > _warmup:
+		var us := now - _last_usec
+		_stats.add_sample(us / 1000.0)
+		_measured_usec += us
+		if _prev_step >= _warmup + _measure:
+			_is_testing = false
+			var mean := _pairs_sum / _pairs_frames if _pairs_frames > 0 else 0.0
+			_session.finish(_stats, _measured_usec / 1000000.0, "na", "na", mean)
+			return
+	_last_usec = now
 
-	# Ilk 3 saniye warmup — veriye dahil etme
-	if _test_timer > 3.0:
-		_stats.add_sample(delta * 1000.0)
+	# Simulasyon adimi (sabit dt)
+	_step_index += 1
+	var pairs := _step(S2Params.FIXED_DT)
+	# Warmup sonu: bellek ve goruntu anlik kaydi (S1RunSession'in warmup-sonu yuvasi)
+	if _step_index == _warmup:
+		_session.after_timer_advance(3.0, 0.0, get_window())
+	if _step_index > _warmup and _step_index <= _warmup + _measure:
 		_pairs_sum += pairs
 		_pairs_frames += 1
-
-	if _test_timer >= test_duration + 3.0:
-		_is_testing = false
-		var mean := _pairs_sum / _pairs_frames if _pairs_frames > 0 else 0.0
-		_session.finish(_stats, test_duration, "na", "na", mean)
+	_prev_step = _step_index
 
 
 func _start_test() -> void:
 	_is_testing = true
-	_test_timer = 0.0
+	_warmup = S2Params.warmup_frames(_session.args.n)
+	_measure = S2Params.measure_frames(_session.args.n)
+	_step_index = 0
+	_prev_step = 0
+	_measured_usec = 0
 	_stats.reset()
 	_pairs_sum = 0.0
 	_pairs_frames = 0
 	_session.on_test_started(get_window())
 	_spawn()
-	print("[S2 DOD] Test basladi: %d entity, seed=%d" % [_session.args.n, _session.args.run_seed()])
+	print("[S2 DOD] Test basladi: %d entity, seed=%d, warmup kare 1-%d, olcum kare %d-%d" % [
+		_session.args.n, _session.args.run_seed(), _warmup, _warmup + 1, _warmup + _measure])
 
 
 func _validate_frame() -> void:

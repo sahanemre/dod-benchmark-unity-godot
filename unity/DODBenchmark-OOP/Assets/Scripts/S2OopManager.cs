@@ -10,19 +10,20 @@ using UnityEngine;
 ///   2-5. LateUpdate'te (tum Update'lerden SONRA): S2OopGrid ile uniform grid,
 ///        komsu hucre testi, elastik tepki, kesisen cift sayisi.
 ///
-/// Simulasyon her modda sabit dt = 1/60 ile ilerler (S2OopEntity); kare suresi
-/// olcumu gercek zamanla (Time.unscaledDeltaTime).
+/// Simulasyon her modda sabit dt = 1/60 ile ilerler (S2OopEntity).
 ///
 /// Modlar:
 ///   --validate : --frames kare; kare basina cift sayilari dosyaya
 ///                (N &lt;= 2000'de O(N^2) kontrol).
-///   aksi halde : S1 ile ayni olcum (bosta bekleme, 3 s warmup + 10 s olcum,
-///                gercek zaman, parity); CSV'ye collision_pairs_mean eklenir.
+///   aksi halde : olcum. Pencere KARE sayisiyla tanimli (S2Params):
+///                kare 1..W warmup (bellek/goruntu W'de okunur), kare W+1..W+M
+///                olculur. Ornek = o karenin GERCEK suresi (bir sonraki karenin
+///                Time.unscaledDeltaTime'i). CSV'ye collision_pairs_mean
+///                (olculen karelerin ortalamasi) eklenir.
 /// </summary>
 public class S2OopManager : MonoBehaviour
 {
     public int[] entityCounts = { 1000, 5000, 10000, 50000, 100000 };
-    public float testDuration = 10f;
 
     private const string UnlitSpriteShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
 
@@ -35,8 +36,10 @@ public class S2OopManager : MonoBehaviour
     private int lastSteps;
 
     private bool isTesting;
-    private float testTimer;
-    private float currentFrameTime;
+    private int warmupFrames;
+    private int measureFrames;
+    private int pendingStep;      // onceki karede islenen simulasyon adimi (0: yok)
+    private double measuredSeconds;
     private double pairsSum;
     private int pairsFrames;
 
@@ -135,40 +138,44 @@ public class S2OopManager : MonoBehaviour
             }
             return;
         }
-        currentFrameTime = Time.unscaledDeltaTime * 1000f;
-
         if (session.WaitingToStart)
         {
             if (session.TickIdle(Time.unscaledDeltaTime)) StartTest();
             return;
         }
-        if (!isTesting) return;
+        if (!isTesting || pendingStep == 0) return;
 
-        testTimer += Time.unscaledDeltaTime;
-        session.AfterTimerAdvance(testTimer, Time.unscaledDeltaTime);
+        // Onceki karede adim k islendi; bu karenin unscaledDeltaTime'i o karenin
+        // gercek suresidir (kare baslangiclari arasi).
+        int k = pendingStep;
+        pendingStep = 0;
+        if (k <= warmupFrames) return;
 
-        // Ilk 3 saniye warmup — veriye dahil etme
-        if (testTimer > 3f)
-            stats.AddSample(currentFrameTime);
-
-        if (testTimer >= testDuration + 3f)
+        float ms = Time.unscaledDeltaTime * 1000f;
+        stats.AddSample(ms);
+        measuredSeconds += ms / 1000.0;
+        if (k >= warmupFrames + measureFrames)
         {
             isTesting = false;
             double mean = pairsFrames > 0 ? pairsSum / pairsFrames : 0.0;
-            session.Finish(stats, testDuration, "na", "na", mean);
+            session.Finish(stats, (float)measuredSeconds, "na", "na", mean);
         }
     }
 
     void StartTest()
     {
         isTesting = true;
-        testTimer = 0f;
+        warmupFrames = S2Params.WarmupFrames(session.Args.N);
+        measureFrames = S2Params.MeasureFrames(session.Args.N);
+        pendingStep = 0;
+        measuredSeconds = 0;
         stats.Reset();
         pairsSum = 0;
         pairsFrames = 0;
         session.OnTestStarted();
         Spawn();
-        Debug.Log($"[S2 OOP] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}");
+        Debug.Log($"[S2 OOP] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}, " +
+                  $"warmup kare 1-{warmupFrames}, olcum kare {warmupFrames + 1}-{warmupFrames + measureFrames}");
     }
 
     /// <summary>Tum entity Update'lerinden sonra: carpisma adimi.</summary>
@@ -200,10 +207,17 @@ public class S2OopManager : MonoBehaviour
             return;
         }
 
-        if (isTesting && testTimer > 3f)
+        if (isTesting)
         {
-            pairsSum += pairs;
-            pairsFrames++;
+            int k = lastSteps;   // bu karede islenen simulasyon adimi
+            // Warmup sonu: bellek ve goruntu anlik kaydi (S1RunSession'in warmup-sonu yuvasi)
+            if (k == warmupFrames) session.AfterTimerAdvance(3f, 0f);
+            if (k > warmupFrames && k <= warmupFrames + measureFrames)
+            {
+                pairsSum += pairs;
+                pairsFrames++;
+            }
+            pendingStep = k;
         }
     }
 

@@ -21,6 +21,14 @@ public static class S2Params
     public const float FixedDt = 1f / 60f;  // simulasyon adimi (dogrulama ve olcum)
     public const int ValidateBruteforceMaxN = 2000;
 
+    // Olcum penceresi KARE sayisiyla tanimlidir (dort yapilandirma ayni
+    // simulasyon karelerini olcer; kare basina is yuku ayni). Kare k = spawn'dan
+    // sonraki k'inci simulasyon adimi. Warmup: kare 1..W (olculmez; bellek ve
+    // goruntu W'de okunur). Olcum: kare W+1..W+M, her karenin GERCEK suresi.
+    public const int SmallNMax = 10000;
+    public static int WarmupFrames(int n) => n <= SmallNMax ? 60 : 30;
+    public static int MeasureFrames(int n) => n <= SmallNMax ? 600 : 120;
+
     public const float CameraOrthoSize = 360f;
     public const float CameraX = 640f;
     public const float CameraY = 360f;

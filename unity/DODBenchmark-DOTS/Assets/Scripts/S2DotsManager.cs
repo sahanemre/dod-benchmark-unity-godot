@@ -15,11 +15,15 @@ using UnityEngine.Rendering.Universal;
 ///
 /// Her kare (SimulationSystemGroup icinde, bu sirayla):
 ///   0. S2FixedTimeSystem: dunya zamani sabit dt = 1/60 (dogrulama VE olcum
-///      modunda; kare suresi olcumu gercek zamanla kalir).
+///      modunda).
 ///   1. Hareket: S1 MovementSystem (degismedi; sabit dt'yi SystemAPI.Time'dan okur).
 ///   2-5. S2CollisionSystem (Burst, ana is parcacigi): grid (indeks), komsu
 ///        hucre testi, elastik tepki, cift sayilari S2Stats singleton'ina.
 /// Yonetici LateUpdate'te S2Stats'i okur.
+///
+/// Olcum penceresi KARE sayisiyla tanimli (S2Params): kare 1..W warmup
+/// (bellek/goruntu W'de okunur), kare W+1..W+M olculur. Ornek = o karenin
+/// GERCEK suresi (bir sonraki karenin Time.unscaledDeltaTime'i).
 ///
 /// Parity kosullari S1 ile ayni: exclusive 1920x1080, D3D12, lean pipeline,
 /// URP/Unlit + entity basina renk.
@@ -27,7 +31,6 @@ using UnityEngine.Rendering.Universal;
 public class S2DotsManager : MonoBehaviour
 {
     public int[] entityCounts = { 1000, 5000, 10000, 50000, 100000 };
-    public float testDuration = 10f;
 
     private const string ParityShader = "Universal Render Pipeline/Unlit";
 
@@ -40,8 +43,10 @@ public class S2DotsManager : MonoBehaviour
     private int lastSteps;
 
     private bool isTesting;
-    private float testTimer;
-    private float currentFrameTime;
+    private int warmupFrames;
+    private int measureFrames;
+    private int pendingStep;      // onceki karede islenen simulasyon adimi (0: yok)
+    private double measuredSeconds;
     private double pairsSum;
     private int pairsFrames;
 
@@ -186,40 +191,44 @@ public class S2DotsManager : MonoBehaviour
             }
             return;
         }
-        currentFrameTime = Time.unscaledDeltaTime * 1000f;
-
         if (session.WaitingToStart)
         {
             if (session.TickIdle(Time.unscaledDeltaTime)) StartTest();
             return;
         }
-        if (!isTesting) return;
+        if (!isTesting || pendingStep == 0) return;
 
-        testTimer += Time.unscaledDeltaTime;
-        session.AfterTimerAdvance(testTimer, Time.unscaledDeltaTime);
+        // Onceki karede adim k islendi; bu karenin unscaledDeltaTime'i o karenin
+        // gercek suresidir (kare baslangiclari arasi).
+        int k = pendingStep;
+        pendingStep = 0;
+        if (k <= warmupFrames) return;
 
-        // Ilk 3 saniye warmup — veriye dahil etme
-        if (testTimer > 3f)
-            stats.AddSample(currentFrameTime);
-
-        if (testTimer >= testDuration + 3f)
+        float ms = Time.unscaledDeltaTime * 1000f;
+        stats.AddSample(ms);
+        measuredSeconds += ms / 1000.0;
+        if (k >= warmupFrames + measureFrames)
         {
             isTesting = false;
             double mean = pairsFrames > 0 ? pairsSum / pairsFrames : 0.0;
-            session.Finish(stats, testDuration, "on", session.Args.DotsPipeline, mean);
+            session.Finish(stats, (float)measuredSeconds, "on", session.Args.DotsPipeline, mean);
         }
     }
 
     void StartTest()
     {
         isTesting = true;
-        testTimer = 0f;
+        warmupFrames = S2Params.WarmupFrames(session.Args.N);
+        measureFrames = S2Params.MeasureFrames(session.Args.N);
+        pendingStep = 0;
+        measuredSeconds = 0;
         stats.Reset();
         pairsSum = 0;
         pairsFrames = 0;
         session.OnTestStarted();
         Spawn();
-        Debug.Log($"[S2 DOTS] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}");
+        Debug.Log($"[S2 DOTS] Test basladi: {session.Args.N:N0} entity, seed={session.Args.Seed}, " +
+                  $"warmup kare 1-{warmupFrames}, olcum kare {warmupFrames + 1}-{warmupFrames + measureFrames}");
     }
 
     /// <summary>SimulationSystemGroup (Update fazi) bittikten sonra: S2Stats'i oku.</summary>
@@ -249,10 +258,17 @@ public class S2DotsManager : MonoBehaviour
             return;
         }
 
-        if (isTesting && testTimer > 3f)
+        if (isTesting)
         {
-            pairsSum += s.Pairs;
-            pairsFrames++;
+            int k = s.Steps;   // bu karede islenen simulasyon adimi
+            // Warmup sonu: bellek ve goruntu anlik kaydi (S1RunSession'in warmup-sonu yuvasi)
+            if (k == warmupFrames) session.AfterTimerAdvance(3f, 0f);
+            if (k > warmupFrames && k <= warmupFrames + measureFrames)
+            {
+                pairsSum += s.Pairs;
+                pairsFrames++;
+            }
+            pendingStep = k;
         }
     }
 

@@ -16,3 +16,18 @@ const TWO_PI := 6.28318530718
 const FIXED_DT := 1.0 / 60.0   ## simulasyon adimi (dogrulama ve olcum)
 ## Dogrulama kosusunda O(N^2) kontrolun yapildigi en buyuk N
 const VALIDATE_BRUTEFORCE_MAX_N := 2000
+
+## Olcum penceresi KARE sayisiyla tanimlidir (dort yapilandirma ayni
+## simulasyon karelerini olcer; kare basina is yuku ayni). Kare k = spawn'dan
+## sonraki k'inci simulasyon adimi. Warmup: kare 1..W (olculmez; bellek ve
+## goruntu W'de okunur). Olcum: kare W+1..W+M, her karenin GERCEK suresi
+## (Time.get_ticks_usec; _process delta'si Godot'ta 8/60 s ile sinirlidir).
+const SMALL_N_MAX := 10000
+
+
+static func warmup_frames(n: int) -> int:
+	return 60 if n <= SMALL_N_MAX else 30
+
+
+static func measure_frames(n: int) -> int:
+	return 600 if n <= SMALL_N_MAX else 120
