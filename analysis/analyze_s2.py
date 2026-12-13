@@ -279,11 +279,12 @@ save(fig, "fig_s2_memory")
 if t6 is not None and len(t6):
     fig, ax = plt.subplots(figsize=(6.5, 4.0))
     for cfg in ORDER:
-        d = t6[t6.config == cfg]
+        # 1K-5K: fark olcum gurultusu / Godot DOD'da goruntu tabani duzeyinde; cizilmez
+        d = t6[(t6.config == cfg) & (t6.N >= 10_000)]
         ax.errorbar(d.N, d.ns_per_pair, yerr=d.ns_per_pair_ci95, label=cfg, linewidth=1.5, markersize=5,
                     markerfacecolor="white", markeredgewidth=1.2, capsize=3, **STYLE[cfg])
     log_axes(ax, "Collision Cost per Intersecting Pair (ns)")
-    ax.set_title("S2: Collision Cost per Pair = (S2 $-$ S2 without collision) / pairs")
+    ax.set_title("S2: Collision Cost per Intersecting Pair (N $\\geq$ 10,000, 95% CI)")
     ax.legend(fontsize=8, frameon=True, edgecolor="black")
     save(fig, "fig_s2_collision_cost")
 
