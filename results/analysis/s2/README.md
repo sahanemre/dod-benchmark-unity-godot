@@ -101,6 +101,36 @@ S1'den biraz farklıdır; fark yalnızca çarpışmadan gelmez.
 | Godot DOD | 50.000 | 2,441 | 13,087 | 10,646 | 5,36× | 56 |
 | Godot DOD | 100.000 | 3,212 | 40,581 | 37,370 | 12,64× | 41 |
 
+## T6. Saf çarpışma maliyeti (S2 − S2 çarpışmasız, aynı kod ve kareler)
+
+Kontrol koşusunda yalnızca çarpışma adımı atlanır (DOTS'ta toplama/geri yazma dahil).
+GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.
+ns / çift = toplam çarpışma süresi / kesişen çift; grid kurma ve kesişmeyen aday
+kontrollerini de içerir. Çift sayısı küçükken (1K–5K) bu sabit kısım baskındır.
+
+| Konfig | N | Çarpışmasız (ms) | S2 (ms) | Çarpışma (ms) ± GA | Payı | ns / çift ± GA |
+|---|---|---|---|---|---|---|
+| Unity OOP | 1.000 | 2,227 | 2,216 | -0,011 ± 0,099 | %-0 | -244 ± 2.203 |
+| Unity OOP | 5.000 | 4,949 | 5,298 | 0,349 ± 0,192 | %7 | 277 ± 152 |
+| Unity OOP | 10.000 | 8,524 | 10,089 | 1,565 ± 0,189 | %16 | 276 ± 33 |
+| Unity OOP | 50.000 | 40,427 | 60,276 | 19,849 ± 0,918 | %33 | 104 ± 5 |
+| Unity OOP | 100.000 | 84,770 | 156,627 | 71,857 ± 1,375 | %46 | 78 ± 1 |
+| Unity DOTS | 1.000 | 2,461 | 2,403 | -0,058 ± 0,134 | %-2 | -1.295 ± 2.971 |
+| Unity DOTS | 5.000 | 2,744 | 2,922 | 0,178 ± 0,100 | %6 | 141 ± 79 |
+| Unity DOTS | 10.000 | 3,044 | 3,243 | 0,200 ± 0,043 | %6 | 35 ± 8 |
+| Unity DOTS | 50.000 | 4,711 | 14,154 | 9,443 ± 0,151 | %67 | 49 ± 1 |
+| Unity DOTS | 100.000 | 7,207 | 40,780 | 33,572 ± 0,418 | %82 | 37 ± 0 |
+| Godot OOP | 1.000 | 1,574 | 3,468 | 1,894 ± 0,048 | %55 | 42.046 ± 1.071 |
+| Godot OOP | 5.000 | 4,699 | 15,594 | 10,896 ± 0,357 | %70 | 8.638 ± 283 |
+| Godot OOP | 10.000 | 9,410 | 35,807 | 26,397 ± 0,321 | %74 | 4.663 ± 57 |
+| Godot OOP | 50.000 | 45,911 | 459,112 | 413,201 ± 5,706 | %90 | 2.155 ± 30 |
+| Godot OOP | 100.000 | 91,191 | 1.817,742 | 1.726,551 ± 21,693 | %95 | 1.883 ± 24 |
+| Godot DOD | 1.000 | 1,469 | 1,470 | 0,001 ± 0,006 | %0 | 30 ± 126 |
+| Godot DOD | 5.000 | 1,504 | 1,515 | 0,011 ± 0,006 | %1 | 9 ± 5 |
+| Godot DOD | 10.000 | 1,551 | 1,977 | 0,426 ± 0,011 | %22 | 75 ± 2 |
+| Godot DOD | 50.000 | 2,471 | 13,087 | 10,615 ± 0,079 | %81 | 55 ± 0 |
+| Godot DOD | 100.000 | 3,236 | 40,581 | 37,345 ± 0,121 | %92 | 41 ± 0 |
+
 ## Veri kalitesi
 
 - 200 koşu; odak kaybı: 0; grafik API: d3d12; pencere: exclusive.
@@ -108,4 +138,4 @@ S1'den biraz farklıdır; fark yalnızca çarpışmadan gelmez.
 
 ## Şekiller
 
-`results/figures/s2/`: fig_s2_frametime, fig_s2_speedup, fig_s2_vs_s1, fig_s2_memory (png + pdf).
+`results/figures/s2/`: fig_s2_frametime, fig_s2_speedup, fig_s2_vs_s1, fig_s2_memory, fig_s2_collision_cost (png + pdf).

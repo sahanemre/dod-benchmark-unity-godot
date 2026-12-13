@@ -334,7 +334,9 @@ L.append(md_table(
 if t6 is not None and len(t6):
     L += ["", "## T6. Saf çarpışma maliyeti (S2 − S2 çarpışmasız, aynı kod ve kareler)", "",
           "Kontrol koşusunda yalnızca çarpışma adımı atlanır (DOTS'ta toplama/geri yazma dahil).",
-          "GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.", ""]
+          "GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.",
+          "ns / çift = toplam çarpışma süresi / kesişen çift; grid kurma ve kesişmeyen aday",
+          "kontrollerini de içerir. Çift sayısı küçükken (1K–5K) bu sabit kısım baskındır.", ""]
     L.append(md_table(
         ["Konfig", "N", "Çarpışmasız (ms)", "S2 (ms)", "Çarpışma (ms) ± GA", "Payı", "ns / çift ± GA"],
         [[r.config, nfmt(r.N), tr(r.nocollide_ms, 3), tr(r.s2_ms, 3),
