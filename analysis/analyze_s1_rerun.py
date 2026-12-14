@@ -14,8 +14,10 @@ Cikti:
 
 Istatistik:
   - Her hucre: n = 10 kosu; ortalama, standart sapma, %95 GA (t dagilimi), CV.
-  - Oranlar (hizlanma vb.): log-oran icin delta yontemi, %95 GA (t, df = n1+n2-2).
-  - Iki grup farki: Welch t-testi (esit varyans varsayimi yok).
+  - Oranlar (hizlanma vb.): log-oranda delta yontemi, %95 GA; t kantili,
+    Welch-Satterthwaite serbestlik derecesi (Welch testiyle tutarli).
+  - Iki grup farki: Welch t-testi (esit varyans varsayimi yok). Her tablo (T2-T5)
+    bir test ailesi olarak Holm-Bonferroni ile duzeltilir; raporlanan p'ler duzeltilmis.
   - FPS = 1000 / ortalama kare suresi (yayinlanan AvgFPS ile ayni tanim).
 
 Calistirma:  python analysis/analyze_s1_rerun.py
@@ -95,12 +97,29 @@ def summary(values: np.ndarray) -> dict:
 
 
 def ratio_ci(a: np.ndarray, b: np.ndarray) -> tuple:
-    """mean(a)/mean(b) ve %95 GA (log-oran, delta yontemi)."""
+    """mean(a)/mean(b) ve %95 GA: log-oranda delta yontemi, t kantili,
+    Welch-Satterthwaite serbestlik derecesi."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     r = a.mean() / b.mean()
-    se = np.sqrt(a.var(ddof=1) / (len(a) * a.mean() ** 2) + b.var(ddof=1) / (len(b) * b.mean() ** 2))
-    t = stats.t.ppf(0.975, len(a) + len(b) - 2)
+    va = a.var(ddof=1) / (len(a) * a.mean() ** 2)
+    vb = b.var(ddof=1) / (len(b) * b.mean() ** 2)
+    dof = (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1))
+    t = stats.t.ppf(0.975, dof)
+    se = np.sqrt(va + vb)
     return r, r * np.exp(-t * se), r * np.exp(t * se)
+
+
+def holm(pvals) -> np.ndarray:
+    """Holm-Bonferroni duzeltmesi (bir tablo = bir test ailesi)."""
+    p = np.asarray(pvals, float)
+    order = np.argsort(p)
+    m = len(p)
+    adj = np.empty(m)
+    running = 0.0
+    for rank, idx in enumerate(order):
+        running = max(running, (m - rank) * p[idx])
+        adj[idx] = min(1.0, running)
+    return adj
 
 
 def welch(a, b) -> float:
@@ -147,6 +166,7 @@ for eng, oop, dod in (("Unity", "Unity OOP", "Unity DOTS"), ("Godot", "Godot OOP
         t2.append({"engine": eng, "N": n, "oop_ms": a.mean(), "dod_ms": b.mean(),
                    "speedup": r, "ci95_lo": lo, "ci95_hi": hi, "p_welch": welch(a, b)})
 t2 = pd.DataFrame(t2)
+t2["p_holm"] = holm(t2.p_welch)
 t2.to_csv(OUT_T / "t2_dod_speedup.csv", index=False, float_format="%.4f")
 
 # T3: motorlar arasi (Unity / Godot kare suresi; > 1: Godot daha hizli)
@@ -159,6 +179,7 @@ for level, uc, gc in (("OOP", "Unity OOP", "Godot OOP"), ("DOD", "Unity DOTS", "
         t3.append({"level": level, "N": n, "unity_ms": a.mean(), "godot_ms": b.mean(),
                    "unity_over_godot": r, "ci95_lo": lo, "ci95_hi": hi, "p_welch": welch(a, b)})
 t3 = pd.DataFrame(t3)
+t3["p_holm"] = holm(t3.p_welch)
 t3.to_csv(OUT_T / "t3_cross_engine.csv", index=False, float_format="%.4f")
 
 # T4: published vs parity (+ makaledeki 3 kosu)
@@ -175,6 +196,7 @@ for cfg in ORDER:
                    "parity_vs_published_pct": 100 * (pa.mean() / pu.mean() - 1),
                    "p_parity_vs_published": welch(pa, pu)})
 t4 = pd.DataFrame(t4)
+t4["p_holm"] = holm(t4.p_parity_vs_published)
 t4.to_csv(OUT_T / "t4_profile_ab.csv", index=False, float_format="%.4f")
 
 # T5: Unity DOTS pipeline (parity): original vs lean
@@ -187,6 +209,7 @@ for n in (1_000, 100_000):
                "original_vs_lean_ms": o.mean() - l.mean(),
                "original_vs_lean_pct": 100 * (o.mean() / l.mean() - 1), "p_welch": welch(o, l)})
 t5 = pd.DataFrame(t5)
+t5["p_holm"] = holm(t5.p_welch)
 t5.to_csv(OUT_T / "t5_dots_pipeline_ab.csv", index=False, float_format="%.4f")
 
 
@@ -312,6 +335,8 @@ lines = ["# S1 yeniden koşu — analiz özeti",
          "Bu dosya `analysis/analyze_s1_rerun.py` tarafından üretilir; elle düzenlemeyin.",
          "Kare süresi = 10 s ölçüm penceresinin ortalaması; her hücre 10 bağımsız koşu",
          "(ayrı süreç). GA = %95 güven aralığı (t dağılımı). FPS = 1000 / ortalama kare süresi.",
+         "Oranların GA'sı: log-oranda delta yöntemi, t kantili, Welch–Satterthwaite serbestlik derecesi.",
+         "p değerleri: Welch t-testi, her tablo (T2–T5) bir aile olarak Holm–Bonferroni ile düzeltilmiş.",
          "",
          "## T1. Ana sonuçlar (parity, 10 koşu)", ""]
 lines.append(md_table(
@@ -321,26 +346,36 @@ lines.append(md_table(
      for r in t1.itertuples()]))
 lines += ["", "## T2. DOD hızlanması (OOP / DOD kare süresi)", ""]
 lines.append(md_table(
-    ["Motor", "N", "OOP (ms)", "DOD (ms)", "Hızlanma", "%95 GA", "p (Welch)"],
+    ["Motor", "N", "OOP (ms)", "DOD (ms)", "Hızlanma", "%95 GA", "p (Welch, Holm)"],
     [[r.engine, f"{r.N:,}".replace(",", "."), tr(r.oop_ms, 3), tr(r.dod_ms, 3), f"{tr(r.speedup)}×",
-      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_welch)] for r in t2.itertuples()]))
+      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_holm)] for r in t2.itertuples()]))
 lines += ["", "## T3. Motorlar arası (Unity / Godot kare süresi; > 1 ise Godot daha hızlı)", ""]
 lines.append(md_table(
-    ["Düzey", "N", "Unity (ms)", "Godot (ms)", "Unity/Godot", "%95 GA", "p (Welch)"],
+    ["Düzey", "N", "Unity (ms)", "Godot (ms)", "Unity/Godot", "%95 GA", "p (Welch, Holm)"],
     [[r.level, f"{r.N:,}".replace(",", "."), tr(r.unity_ms, 3), tr(r.godot_ms, 3), f"{tr(r.unity_over_godot)}×",
-      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_welch)] for r in t3.itertuples()]))
+      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_holm)] for r in t3.itertuples()]))
 lines += ["", "## T4. Makale (3 koşu) / published yeniden koşu (10) / parity (10)", ""]
 lines.append(md_table(
     ["Konfig", "N", "Makale (ms)", "Published (ms)", "Published vs makale", "Parity (ms)",
-     "Parity vs published", "p"],
+     "Parity vs published", "p (Welch, Holm)"],
     [[r.config, f"{r.N:,}".replace(",", "."), tr(r.paper_ms, 3), tr(r.published_ms, 3),
       f"%{tr(r.published_vs_paper_pct, 1)}", tr(r.parity_ms, 3), f"%{tr(r.parity_vs_published_pct, 1)}",
-      fmt_p(r.p_parity_vs_published)] for r in t4.itertuples()]))
+      fmt_p(r.p_holm)] for r in t4.itertuples()]))
 lines += ["", "## T5. Unity DOTS render pipeline (parity): original vs lean", ""]
 lines.append(md_table(
-    ["N", "Original (ms)", "Lean (ms)", "Fark (ms)", "Fark (%)", "p (Welch)"],
+    ["N", "Original (ms)", "Lean (ms)", "Fark (ms)", "Fark (%)", "p (Welch, Holm)"],
     [[f"{r.N:,}".replace(",", "."), tr(r.original_ms, 3), tr(r.lean_ms, 3), tr(r.original_vs_lean_ms, 3),
-      f"+%{tr(r.original_vs_lean_pct, 1)}", fmt_p(r.p_welch)] for r in t5.itertuples()]))
+      f"+%{tr(r.original_vs_lean_pct, 1)}", fmt_p(r.p_holm)] for r in t5.itertuples()]))
+lines += ["", "## Revizyon notu (istatistik yöntemi)", "",
+          "Önceki sürümde oranların GA'sı sabit df = n1+n2−2 = 18 ile, p'ler düzeltmesiz verilmişti.",
+          "Şimdi: Welch–Satterthwaite df ve tablo bazında Holm. Ortalamalar, oranlar ve yüzdeler değişmedi.",
+          "Değişen gösterilen değerler:",
+          "- T2 GA sınırları (en fazla 0,02): Unity 10K 2,78→2,77; Unity 50K 9,03→9,04;",
+          "  Unity 100K 12,11–12,57 → 12,10–12,59; Godot 5K 3,16→3,15; Godot 10K 6,52–6,71 → 6,51–6,72;",
+          "  Godot 100K 31,06→31,05. T3 GA'ları iki ondalıkta değişmedi.",
+          "- T4 Unity DOTS 100K parity vs published: p 0,008 → 0,017 (Holm); hâlâ < 0,05.",
+          "  Godot DOD 100K: p = 0,037 (Holm sonrası aynı, ailenin en büyük p'si).",
+          "- Diğer bütün p değerleri Holm sonrası da < 0,001; hiçbir sonuç değişmedi."]
 lines += ["", "## Veri kalitesi", "",
           f"- Tam set: {len(s1)} koşu; A/B profil: {len(ab)}; A/B pipeline: {len(pipe)}.",
           f"- En yüksek CV (tam set): %{tr(t1.cv_pct.max(), 1)} "

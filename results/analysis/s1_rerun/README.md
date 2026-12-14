@@ -3,6 +3,8 @@
 Bu dosya `analysis/analyze_s1_rerun.py` tarafından üretilir; elle düzenlemeyin.
 Kare süresi = 10 s ölçüm penceresinin ortalaması; her hücre 10 bağımsız koşu
 (ayrı süreç). GA = %95 güven aralığı (t dağılımı). FPS = 1000 / ortalama kare süresi.
+Oranların GA'sı: log-oranda delta yöntemi, t kantili, Welch–Satterthwaite serbestlik derecesi.
+p değerleri: Welch t-testi, her tablo (T2–T5) bir aile olarak Holm–Bonferroni ile düzeltilmiş.
 
 ## T1. Ana sonuçlar (parity, 10 koşu)
 
@@ -31,22 +33,22 @@ Kare süresi = 10 s ölçüm penceresinin ortalaması; her hücre 10 bağımsız
 
 ## T2. DOD hızlanması (OOP / DOD kare süresi)
 
-| Motor | N | OOP (ms) | DOD (ms) | Hızlanma | %95 GA | p (Welch) |
+| Motor | N | OOP (ms) | DOD (ms) | Hızlanma | %95 GA | p (Welch, Holm) |
 |---|---|---|---|---|---|---|
 | Unity | 1.000 | 2,022 | 2,276 | 0,89× | 0,87–0,90 | <0,001 |
 | Unity | 5.000 | 4,644 | 2,653 | 1,75× | 1,70–1,80 | <0,001 |
-| Unity | 10.000 | 8,581 | 3,027 | 2,83× | 2,78–2,90 | <0,001 |
-| Unity | 50.000 | 40,619 | 4,544 | 8,94× | 8,84–9,03 | <0,001 |
-| Unity | 100.000 | 87,296 | 7,073 | 12,34× | 12,11–12,57 | <0,001 |
+| Unity | 10.000 | 8,581 | 3,027 | 2,83× | 2,77–2,90 | <0,001 |
+| Unity | 50.000 | 40,619 | 4,544 | 8,94× | 8,84–9,04 | <0,001 |
+| Unity | 100.000 | 87,296 | 7,073 | 12,34× | 12,10–12,59 | <0,001 |
 | Godot | 1.000 | 1,582 | 1,470 | 1,08× | 1,07–1,08 | <0,001 |
-| Godot | 5.000 | 4,804 | 1,508 | 3,19× | 3,16–3,22 | <0,001 |
-| Godot | 10.000 | 10,221 | 1,545 | 6,62× | 6,52–6,71 | <0,001 |
+| Godot | 5.000 | 4,804 | 1,508 | 3,19× | 3,15–3,22 | <0,001 |
+| Godot | 10.000 | 10,221 | 1,545 | 6,62× | 6,51–6,72 | <0,001 |
 | Godot | 50.000 | 50,020 | 2,441 | 20,49× | 20,35–20,63 | <0,001 |
-| Godot | 100.000 | 100,542 | 3,212 | 31,31× | 31,06–31,56 | <0,001 |
+| Godot | 100.000 | 100,542 | 3,212 | 31,31× | 31,05–31,56 | <0,001 |
 
 ## T3. Motorlar arası (Unity / Godot kare süresi; > 1 ise Godot daha hızlı)
 
-| Düzey | N | Unity (ms) | Godot (ms) | Unity/Godot | %95 GA | p (Welch) |
+| Düzey | N | Unity (ms) | Godot (ms) | Unity/Godot | %95 GA | p (Welch, Holm) |
 |---|---|---|---|---|---|---|
 | OOP | 1.000 | 2,022 | 1,582 | 1,28× | 1,26–1,29 | <0,001 |
 | OOP | 5.000 | 4,644 | 4,804 | 0,97× | 0,96–0,98 | <0,001 |
@@ -61,12 +63,12 @@ Kare süresi = 10 s ölçüm penceresinin ortalaması; her hücre 10 bağımsız
 
 ## T4. Makale (3 koşu) / published yeniden koşu (10) / parity (10)
 
-| Konfig | N | Makale (ms) | Published (ms) | Published vs makale | Parity (ms) | Parity vs published | p |
+| Konfig | N | Makale (ms) | Published (ms) | Published vs makale | Parity (ms) | Parity vs published | p (Welch, Holm) |
 |---|---|---|---|---|---|---|---|
 | Unity OOP | 1.000 | 2,106 | 1,689 | %-19,8 | 2,035 | %20,5 | <0,001 |
 | Unity OOP | 100.000 | 74,864 | 76,404 | %2,1 | 87,252 | %14,2 | <0,001 |
 | Unity DOTS | 1.000 | 2,917 | 2,597 | %-11,0 | 2,313 | %-10,9 | <0,001 |
-| Unity DOTS | 100.000 | 8,414 | 7,002 | %-16,8 | 7,145 | %2,0 | 0,008 |
+| Unity DOTS | 100.000 | 8,414 | 7,002 | %-16,8 | 7,145 | %2,0 | 0,017 |
 | Godot OOP | 1.000 | 1,278 | 1,295 | %1,3 | 1,573 | %21,5 | <0,001 |
 | Godot OOP | 100.000 | 121,352 | 117,988 | %-2,8 | 100,399 | %-14,9 | <0,001 |
 | Godot DOD | 1.000 | 0,823 | 0,851 | %3,4 | 1,469 | %72,7 | <0,001 |
@@ -74,10 +76,22 @@ Kare süresi = 10 s ölçüm penceresinin ortalaması; her hücre 10 bağımsız
 
 ## T5. Unity DOTS render pipeline (parity): original vs lean
 
-| N | Original (ms) | Lean (ms) | Fark (ms) | Fark (%) | p (Welch) |
+| N | Original (ms) | Lean (ms) | Fark (ms) | Fark (%) | p (Welch, Holm) |
 |---|---|---|---|---|---|
 | 1.000 | 2,693 | 2,263 | 0,430 | +%19,0 | <0,001 |
 | 100.000 | 8,490 | 7,062 | 1,429 | +%20,2 | <0,001 |
+
+## Revizyon notu (istatistik yöntemi)
+
+Önceki sürümde oranların GA'sı sabit df = n1+n2−2 = 18 ile, p'ler düzeltmesiz verilmişti.
+Şimdi: Welch–Satterthwaite df ve tablo bazında Holm. Ortalamalar, oranlar ve yüzdeler değişmedi.
+Değişen gösterilen değerler:
+- T2 GA sınırları (en fazla 0,02): Unity 10K 2,78→2,77; Unity 50K 9,03→9,04;
+  Unity 100K 12,11–12,57 → 12,10–12,59; Godot 5K 3,16→3,15; Godot 10K 6,52–6,71 → 6,51–6,72;
+  Godot 100K 31,06→31,05. T3 GA'ları iki ondalıkta değişmedi.
+- T4 Unity DOTS 100K parity vs published: p 0,008 → 0,017 (Holm); hâlâ < 0,05.
+  Godot DOD 100K: p = 0,037 (Holm sonrası aynı, ailenin en büyük p'si).
+- Diğer bütün p değerleri Holm sonrası da < 0,001; hiçbir sonuç değişmedi.
 
 ## Veri kalitesi
 
