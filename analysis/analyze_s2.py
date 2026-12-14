@@ -279,11 +279,12 @@ save(fig, "fig_s2_memory")
 if t6 is not None and len(t6):
     fig, ax = plt.subplots(figsize=(6.5, 4.0))
     for cfg in ORDER:
-        d = t6[t6.config == cfg]
+        # 1K-5K: fark olcum gurultusu / Godot DOD'da goruntu tabani duzeyinde; cizilmez
+        d = t6[(t6.config == cfg) & (t6.N >= 10_000)]
         ax.errorbar(d.N, d.ns_per_pair, yerr=d.ns_per_pair_ci95, label=cfg, linewidth=1.5, markersize=5,
                     markerfacecolor="white", markeredgewidth=1.2, capsize=3, **STYLE[cfg])
     log_axes(ax, "Collision Cost per Intersecting Pair (ns)")
-    ax.set_title("S2: Collision Cost per Pair = (S2 $-$ S2 without collision) / pairs")
+    ax.set_title("S2: Collision Cost per Intersecting Pair (N $\\geq$ 10,000, 95% CI)")
     ax.legend(fontsize=8, frameon=True, edgecolor="black")
     save(fig, "fig_s2_collision_cost")
 
@@ -334,7 +335,9 @@ L.append(md_table(
 if t6 is not None and len(t6):
     L += ["", "## T6. Saf çarpışma maliyeti (S2 − S2 çarpışmasız, aynı kod ve kareler)", "",
           "Kontrol koşusunda yalnızca çarpışma adımı atlanır (DOTS'ta toplama/geri yazma dahil).",
-          "GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.", ""]
+          "GA: Welch (iki ortalama farkı). Düşük N'de fark ölçüm gürültüsüne yakın olabilir.",
+          "ns / çift = toplam çarpışma süresi / kesişen çift; grid kurma ve kesişmeyen aday",
+          "kontrollerini de içerir. Çift sayısı küçükken (1K–5K) bu sabit kısım baskındır.", ""]
     L.append(md_table(
         ["Konfig", "N", "Çarpışmasız (ms)", "S2 (ms)", "Çarpışma (ms) ± GA", "Payı", "ns / çift ± GA"],
         [[r.config, nfmt(r.N), tr(r.nocollide_ms, 3), tr(r.s2_ms, 3),
