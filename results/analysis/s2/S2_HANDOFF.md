@@ -70,8 +70,9 @@ Each frame:
 - **Memory:** OS process private bytes, read at the last warm-up frame.
 - **Statistics:**
   - Mean, SD, 95% CI (t distribution) and CV per cell.
-  - Ratios: 95% CI by the delta method on the log ratio.
+  - Ratios: 95% CI by the delta method on the log ratio, using a t quantile with Welch–Satterthwaite degrees of freedom.
   - Group differences: Welch t-test.
+  - Multiple comparisons: Holm–Bonferroni correction within each table as one family (T2 speedups: 10 tests; T3 cross-engine: 10; T6 collision cost: 20). Reported p-values are Holm-adjusted. The correction changes no conclusion: every comparison stays at p < 0.001, except DOD at 100K in T3 (p = 0.32, not significant before or after correction).
 - **Control run (no collision):** same builds, same world, same frames; only the collision step is skipped (for DOTS, including the gather/scatter). Pure collision cost = S2 − no-collision.
 
 ## 4. Validation
@@ -112,12 +113,12 @@ Each frame:
 | N | Unity | Godot |
 |---|---|---|
 | 1,000 | 0.92× (0.91–0.93) | 2.36× (2.34–2.38) |
-| 5,000 | 1.81× (1.80–1.83) | 10.29× (10.18–10.41) |
-| 10,000 | 3.11× (3.05–3.17) | 18.12× (17.99–18.24) |
-| 50,000 | 4.26× (4.22–4.30) | 35.08× (34.67–35.50) |
-| 100,000 | 3.84× (3.79–3.89) | 44.79× (44.28–45.31) |
+| 5,000 | 1.81× (1.80–1.83) | 10.29× (10.17–10.42) |
+| 10,000 | 3.11× (3.05–3.17) | 18.12× (17.99–18.25) |
+| 50,000 | 4.26× (4.22–4.30) | 35.08× (34.65–35.53) |
+| 100,000 | 3.84× (3.79–3.89) | 44.79× (44.25–45.34) |
 
-All p < 0.001.
+All p < 0.001 (Welch, Holm-adjusted).
 
 For comparison, S1 (movement only, parity) at 100K: Unity 12.3×, Godot 31.3×.
 
@@ -129,7 +130,7 @@ For comparison, S1 (movement only, parity) at 100K: Unity 12.3×, Godot 31.3×.
 | 5,000 | 0.34× | 1.93× |
 | 10,000 | 0.28× | 1.64× |
 | 50,000 | 0.13× | 1.08× |
-| 100,000 | 0.09× | 1.00× (p = 0.32, n.s.) |
+| 100,000 | 0.09× | 1.005× (0.995–1.015; p = 0.32, n.s.) |
 
 ### 5.4 Pure collision cost = S2 − no-collision (same code, same frames)
 
@@ -171,10 +172,17 @@ All N values are in `t1_s2_summary.csv`.
 2. **DOD benefit in Godot grows in S2.**
    - GDScript per-pair work (object references, Vector2 operations) costs about 1.9 µs per pair, against 41 ns in C++ SoA.
    - Collision-only speedup is 46×; whole-frame speedup at 100K is 44.8×.
-3. **The two DOD implementations converge at high N.**
-   - At 100K they are statistically equal (40.78 vs 40.58 ms; 37 vs 41 ns per pair).
-   - Compiled code (Burst / C++) on the same data layout reaches the same cost.
-   - Engine overhead differences are visible only at low N, where Godot DOD is 1.6–1.9× faster.
+3. **The two DOD implementations reach equal total frame times at 100K, for opposite reasons.**
+   - Total frame times coincide: 40.78 vs 40.58 ms, ratio 1.005, 95% CI 0.995–1.015, p = 0.32.
+   - Collision: Burst's collision step is about 10% faster than the C++ one. This includes DOTS's per-frame gather/scatter.
+     - 100K: 33.6 vs 37.3 ms, DOTS/Godot DOD = 0.90 (0.89–0.91).
+     - 50K: 9.4 vs 10.6 ms, ratio 0.89 (0.87–0.91).
+   - Everything else: Godot DOD carries about 4 ms less per-frame cost outside collision at 100K, covering movement, rendering and engine overhead.
+     - 100K: 7.2 vs 3.2 ms, ratio 2.23 (2.19–2.27).
+     - 50K: 4.7 vs 2.5 ms.
+   - The two differences cancel at 100K. At 50K the overhead difference dominates, so Godot DOD is 8% faster in total.
+   - At low N (1K–10K) Godot DOD is 1.6–1.9× faster in total, mainly from the lower non-collision cost.
+   - Component table: `t7_dod_components.csv`.
 4. **OOP: Godot falls far behind Unity under collision.**
    - At 100K Godot OOP is 11.6× slower than Unity OOP, against 1.15× in S1.
 5. **Workload is equal by construction.** Same frames, verified pair counts, bit-exact Godot and reference. Unity's divergence is a floating-point effect only.
@@ -207,7 +215,8 @@ All N values are in `t1_s2_summary.csv`.
   - `results/benchmarks/s2_nocollide/s2_runs.csv`.
 - **Tables:**
   - `results/analysis/s2/README.md` (all tables, Turkish labels).
-  - CSV files `t1_s2_summary`, `t2_s2_dod_speedup`, `t3_s2_cross_engine`, `t4_s2_workload_check`, `t5_s1_to_s2_cost` (superseded by t6), `t6_collision_cost`.
+  - CSV files `t1_s2_summary`, `t2_s2_dod_speedup`, `t3_s2_cross_engine`, `t4_s2_workload_check`, `t5_s1_to_s2_cost` (superseded by t6), `t6_collision_cost`, `t7_dod_components` (DOTS against Godot DOD: total, non-collision and collision).
+  - T2, T3 and T6 include a `p_holm` column.
 - **Figures** (`results/figures/s2/`, PNG at 300 dpi and PDF, grayscale IEEE style):
 
   | File | Shows |

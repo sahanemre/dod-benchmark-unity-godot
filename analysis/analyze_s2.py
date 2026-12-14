@@ -14,8 +14,10 @@ Cikti:
   results/analysis/s2/*.csv + README.md   tablolar ve ozet
   results/figures/s2/*.png|pdf            IEEE uyumlu (gri tonlama) sekiller
 
-Istatistik (S1 analiziyle ayni): n = 10 kosu; ortalama, SD, %95 GA (t), CV;
-oranlar icin log-oran delta yontemi; iki grup farki icin Welch t-testi.
+Istatistik: n = 10 kosu; ortalama, SD, %95 GA (t), CV. Oranlarin %95 GA'si:
+log-oranda delta yontemi, t kantili, Welch-Satterthwaite serbestlik derecesi.
+Iki grup farki: Welch t-testi; her tablo (T2, T3, T6) bir test ailesi olarak
+Holm-Bonferroni ile duzeltilir.
 
 Calistirma:  python analysis/analyze_s2.py
 """
@@ -69,11 +71,29 @@ def summary(values) -> dict:
 
 
 def ratio_ci(a, b) -> tuple:
+    """mean(a)/mean(b) ve %95 GA: log-oranda delta yontemi; kantil t dagilimindan,
+    serbestlik derecesi Welch-Satterthwaite (Welch testiyle tutarli)."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     r = a.mean() / b.mean()
-    se = np.sqrt(a.var(ddof=1) / (len(a) * a.mean() ** 2) + b.var(ddof=1) / (len(b) * b.mean() ** 2))
-    t = stats.t.ppf(0.975, len(a) + len(b) - 2)
+    va = a.var(ddof=1) / (len(a) * a.mean() ** 2)
+    vb = b.var(ddof=1) / (len(b) * b.mean() ** 2)
+    dof = (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1))
+    t = stats.t.ppf(0.975, dof)
+    se = np.sqrt(va + vb)
     return r, r * np.exp(-t * se), r * np.exp(t * se)
+
+
+def holm(pvals) -> np.ndarray:
+    """Holm-Bonferroni duzeltmesi (bir tablo = bir test ailesi)."""
+    p = np.asarray(pvals, float)
+    order = np.argsort(p)
+    m = len(p)
+    adj = np.empty(m)
+    running = 0.0
+    for rank, idx in enumerate(order):
+        running = max(running, (m - rank) * p[idx])
+        adj[idx] = min(1.0, running)
+    return adj
 
 
 def welch(a, b) -> float:
@@ -125,6 +145,7 @@ for eng, oop, dod in (("Unity", "Unity OOP", "Unity DOTS"), ("Godot", "Godot OOP
         t2.append({"engine": eng, "N": n, "oop_ms": a.mean(), "dod_ms": b.mean(),
                    "speedup": r, "ci95_lo": lo, "ci95_hi": hi, "p_welch": welch(a, b)})
 t2 = pd.DataFrame(t2)
+t2["p_holm"] = holm(t2.p_welch)
 t2.to_csv(OUT_T / "t2_s2_dod_speedup.csv", index=False, float_format="%.4f")
 
 # T3: motorlar arasi
@@ -136,6 +157,7 @@ for level, uc, gc in (("OOP", "Unity OOP", "Godot OOP"), ("DOD", "Unity DOTS", "
         t3.append({"level": level, "N": n, "unity_ms": a.mean(), "godot_ms": b.mean(),
                    "unity_over_godot": r, "ci95_lo": lo, "ci95_hi": hi, "p_welch": welch(a, b)})
 t3 = pd.DataFrame(t3)
+t3["p_holm"] = holm(t3.p_welch)
 t3.to_csv(OUT_T / "t3_s2_cross_engine.csv", index=False, float_format="%.4f")
 
 # T4: is yuku kontrolu. Godot OOP ve DOD referansla bit duzeyinde ayni (dogrulama),
@@ -192,7 +214,37 @@ if NC_PATH.exists():
                        "pairs": pairs, "ns_per_pair": 1e6 * diff / pairs, "ns_per_pair_ci95": 1e6 * half / pairs,
                        "p_welch": welch(a, b)})
     t6 = pd.DataFrame(t6)
+    t6["p_holm"] = holm(t6.p_welch)
     t6.to_csv(OUT_T / "t6_collision_cost.csv", index=False, float_format="%.4f")
+
+    # T7: iki DOD uygulamasinin bilesenleri (Unity DOTS / Godot DOD). Toplam kare
+    # suresi = carpismasiz kisim + carpisma. Oran > 1: Godot DOD daha hizli.
+    t7 = []
+    for n in ENTITY_COUNTS:
+        for part, ua, ga in (("toplam (S2)", cell(s2, "Unity DOTS", n), cell(s2, "Godot DOD", n)),
+                             ("carpismasiz", cell(nc, "Unity DOTS", n), cell(nc, "Godot DOD", n))):
+            r, lo, hi = ratio_ci(ua, ga)
+            t7.append({"N": n, "part": part, "dots_ms": ua.mean(), "godot_dod_ms": ga.mean(),
+                       "dots_over_godot": r, "ci95_lo": lo, "ci95_hi": hi, "p_welch": welch(ua, ga)})
+        # Carpisma = S2 - carpismasiz (dort bagimsiz grup). Oranin GA'si: log-oranda delta
+        # yontemi, Welch-Satterthwaite df (dort varyans bileseni). N < 10K'da fark gurultu
+        # duzeyinde oldugu icin oran verilmez.
+        if n >= 10_000:
+            groups = [cell(s2, "Unity DOTS", n), cell(nc, "Unity DOTS", n),
+                      cell(s2, "Godot DOD", n), cell(nc, "Godot DOD", n)]
+            vm = [g.var(ddof=1) / len(g) for g in groups]
+            cd = groups[0].mean() - groups[1].mean()
+            cg = groups[2].mean() - groups[3].mean()
+            comps = [vm[0] / cd ** 2, vm[1] / cd ** 2, vm[2] / cg ** 2, vm[3] / cg ** 2]
+            dof = sum(comps) ** 2 / sum(c ** 2 / (len(g) - 1) for c, g in zip(comps, groups))
+            se = np.sqrt(sum(comps))
+            r = cd / cg
+            t = stats.t.ppf(0.975, dof)
+            t7.append({"N": n, "part": "carpisma (S2 - carpismasiz)", "dots_ms": cd, "godot_dod_ms": cg,
+                       "dots_over_godot": r, "ci95_lo": r * np.exp(-t * se), "ci95_hi": r * np.exp(t * se),
+                       "p_welch": np.nan})
+    t7 = pd.DataFrame(t7)
+    t7.to_csv(OUT_T / "t7_dod_components.csv", index=False, float_format="%.4f")
 
 
 # --------------------------------------------------------------------- sekiller
@@ -309,14 +361,14 @@ L.append(md_table(
      for r in t1.itertuples()]))
 L += ["", "## T2. DOD hızlanması (OOP / DOD kare süresi)", ""]
 L.append(md_table(
-    ["Motor", "N", "OOP (ms)", "DOD (ms)", "Hızlanma", "%95 GA", "p (Welch)"],
+    ["Motor", "N", "OOP (ms)", "DOD (ms)", "Hızlanma", "%95 GA", "p (Welch, Holm)"],
     [[r.engine, nfmt(r.N), tr(r.oop_ms, 3), tr(r.dod_ms, 3), f"{tr(r.speedup)}×",
-      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_welch)] for r in t2.itertuples()]))
+      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_holm)] for r in t2.itertuples()]))
 L += ["", "## T3. Motorlar arası (Unity / Godot; > 1 ise Godot daha hızlı)", ""]
 L.append(md_table(
-    ["Düzey", "N", "Unity (ms)", "Godot (ms)", "Unity/Godot", "%95 GA", "p (Welch)"],
+    ["Düzey", "N", "Unity (ms)", "Godot (ms)", "Unity/Godot", "%95 GA", "p (Welch, Holm)"],
     [[r.level, nfmt(r.N), tr(r.unity_ms, 3), tr(r.godot_ms, 3), f"{tr(r.unity_over_godot)}×",
-      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_welch)] for r in t3.itertuples()]))
+      f"{tr(r.ci95_lo)}–{tr(r.ci95_hi)}", fmt_p(r.p_holm)] for r in t3.itertuples()]))
 L += ["", "## T4. İş yükü kontrolü (ölçülen karelerde ortalama kesişen çift)", "",
       "Godot OOP ve DOD aynı seed'de birebir aynı değeri verir (referansla bit düzeyinde aynı).",
       "Unity sapması = aynı run_index'te Godot'a göre fark (float yuvarlaması).", ""]
@@ -339,10 +391,16 @@ if t6 is not None and len(t6):
           "ns / çift = toplam çarpışma süresi / kesişen çift; grid kurma ve kesişmeyen aday",
           "kontrollerini de içerir. Çift sayısı küçükken (1K–5K) bu sabit kısım baskındır.", ""]
     L.append(md_table(
-        ["Konfig", "N", "Çarpışmasız (ms)", "S2 (ms)", "Çarpışma (ms) ± GA", "Payı", "ns / çift ± GA"],
+        ["Konfig", "N", "Çarpışmasız (ms)", "S2 (ms)", "Çarpışma (ms) ± GA", "Payı", "ns / çift ± GA", "p (Welch, Holm)"],
         [[r.config, nfmt(r.N), tr(r.nocollide_ms, 3), tr(r.s2_ms, 3),
           f"{tr(r.collision_ms, 3)} ± {tr(r.collision_ci95, 3)}", f"%{tr(r.collision_share_pct, 0)}",
-          f"{tr(r.ns_per_pair, 0)} ± {tr(r.ns_per_pair_ci95, 0)}"] for r in t6.itertuples()]))
+          f"{tr(r.ns_per_pair, 0)} ± {tr(r.ns_per_pair_ci95, 0)}", fmt_p(r.p_holm)] for r in t6.itertuples()]))
+    L += ["", "## T7. İki DOD uygulaması: bileşenler (Unity DOTS / Godot DOD; > 1 ise Godot DOD daha hızlı)", ""]
+    L.append(md_table(
+        ["N", "Bileşen", "DOTS (ms)", "Godot DOD (ms)", "DOTS/Godot", "%95 GA", "p (Welch)"],
+        [[nfmt(r.N), r.part, tr(r.dots_ms, 3), tr(r.godot_dod_ms, 3), f"{tr(r.dots_over_godot, 3)}×",
+          "–" if np.isnan(r.ci95_lo) else f"{tr(r.ci95_lo, 3)}–{tr(r.ci95_hi, 3)}",
+          "–" if np.isnan(r.p_welch) else fmt_p(r.p_welch)] for r in t7.itertuples()]))
 
 L += ["", "## Veri kalitesi", "",
       f"- {len(s2)} koşu; odak kaybı: {int(s2.focus_lost.sum())}; grafik API: "
